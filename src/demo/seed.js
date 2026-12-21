@@ -1,0 +1,157 @@
+// "Load demo data": creates the demo story in three existing projects the
+// admin picks, so anyone (including a judge) can see Ripple work in a
+// couple of minutes. It runs in small steps so each call stays short.
+// Everything it creates is labelled `ripple-demo`.
+
+import { addWorkdays, todayUtc } from '../core/dates.js';
+import { DEMO_ISSUES, DEMO_PROJECTS, DEMO_SLIP, DEMO_VERSIONS } from './spec.js';
+import { assertProjectKey, jqlString } from '../jira/client.js';
+
+export const DEMO_LABEL = 'ripple-demo';
+
+function pickType(types, wanted) {
+  const usable = types.filter((t) => !t.subtask);
+  return usable.find((t) => t.name.toLowerCase() === wanted.toLowerCase())
+    || usable.find((t) => t.name.toLowerCase() === 'task')
+    || usable[0];
+}
+
+function adfText(text) {
+  return { version: 1, type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] };
+}
+
+/** Step 1: check the chosen projects and create the two releases. */
+export async function seedVersions(client, mapping, today = todayUtc()) {
+  const projects = {};
+  for (const ref of DEMO_PROJECTS.map((p) => p.ref)) {
+    const key = assertProjectKey(mapping[ref]);
+    const p = await client.project(key);
+    projects[ref] = { key: p.key, id: String(p.id), name: p.name };
+  }
+  if (new Set(Object.values(projects).map((p) => p.key)).size !== 3) throw new Error('Pick three different projects.');
+  const versions = {};
+  for (const v of DEMO_VERSIONS) {
+    const project = projects[v.project];
+    const existing = (await client.projectVersions(project.key)).find((x) => x.name === v.name);
+    const body = { name: v.name, projectId: Number(project.id), description: v.description, startDate: addWorkdays(today, v.startIn), releaseDate: addWorkdays(today, v.releaseIn) };
+    if (existing) {
+      versions[v.ref] = String((await client.put(`/rest/api/3/version/${existing.id}`, { ...body, projectId: undefined })).id || existing.id);
+    } else {
+      versions[v.ref] = String((await client.createVersion(body)).id);
+    }
+  }
+  return { projects, versions };
+}
+
+/** Step 2: create the issues: parents (epics) first, then the work inside them. */
+export async function seedIssues(client, state, today = todayUtc()) {
+  const me = await client.myself();
+  const typesByProject = {};
+  for (const ref of Object.keys(state.projects)) {
+    const data = await client.issueTypes(state.projects[ref].key);
+    typesByProject[ref] = data.issueTypes || data.values || [];
+  }
+  let priorities = [];
+  try {
+    priorities = (await client.priorities()).map((p) => p.name);
+  } catch {
+    priorities = [];
+  }
+  const hasType = (spec) => typesByProject[spec.project].some((t) => !t.subtask && t.name.toLowerCase() === spec.type.toLowerCase());
+  // Epics only if the project has an Epic type; otherwise the story falls back to direct links.
+  const specs = DEMO_ISSUES.filter((spec) => spec.type !== 'Epic' || hasType(spec));
+  const epicsMade = new Set(specs.filter((x) => x.type === 'Epic').map((x) => x.ref));
+  const keys = {};
+  const build = (spec, withExtras, withParent) => {
+    const fields = {
+      project: { key: state.projects[spec.project].key },
+      summary: spec.summary,
+      issuetype: { id: pickType(typesByProject[spec.project], spec.type).id },
+      description: adfText('Demo data created by Ripple. Safe to delete.'),
+    };
+    if (spec.dueIn !== null && spec.dueIn !== undefined) fields.duedate = addWorkdays(today, spec.dueIn);
+    if (spec.versions) fields.fixVersions = spec.versions.map((v) => ({ id: state.versions[v] }));
+    if (!spec.unassigned) fields.assignee = { accountId: me.accountId };
+    if (withParent && spec.parent && keys[spec.parent]) fields.parent = { key: keys[spec.parent] };
+    if (withExtras) {
+      fields.labels = [DEMO_LABEL];
+      if (priorities.includes(spec.priority)) fields.priority = { name: spec.priority };
+      if (spec.estimateDays) fields.timetracking = { originalEstimate: `${spec.estimateDays}d` };
+    }
+    return { fields };
+  };
+  const createBatch = async (batch, withParent) => {
+    if (!batch.length) return;
+    const go = (extras, parent) => client.post('/rest/api/3/issue/bulk', { issueUpdates: batch.map((x) => build(x, extras, parent)) });
+    let result = await go(true, withParent);
+    if (result.errors?.length && !result.issues?.length) result = await go(false, withParent); // a field not on the create screen
+    if (withParent && result.errors?.length && !result.issues?.length) result = await go(false, false); // parent not allowed here
+    if (!result.issues || result.issues.length !== batch.length) {
+      const reason = result.errors?.[0]?.elementErrors?.errors ? Object.values(result.errors[0].elementErrors.errors).join(' ') : 'Jira did not create every issue.';
+      throw new Error(`Could not create the demo issues: ${reason}`);
+    }
+    batch.forEach((spec, i) => { keys[spec.ref] = result.issues[i].key; });
+  };
+  const children = specs.filter((x) => x.parent && epicsMade.has(x.parent));
+  await createBatch(specs.filter((x) => !children.includes(x)), false);
+  await createBatch(children, true);
+  return { ...state, keys, epics: [...epicsMade] };
+}
+
+/** Step 3: link blockers, and make sure the direction came out right. */
+export async function seedLinks(client, state) {
+  const made = new Set(Object.keys(state.keys));
+  const pairs = [];
+  for (const spec of DEMO_ISSUES) {
+    if (!made.has(spec.ref)) continue;
+    const targets = (spec.blocks || []).every((t) => made.has(t)) ? (spec.blocks || []) : (spec.fallbackBlocks || spec.blocks || []).filter((t) => made.has(t));
+    for (const t of targets) pairs.push([state.keys[spec.ref], state.keys[t]]);
+  }
+  let swap = false;
+  for (let i = 0; i < pairs.length; i += 1) {
+    const [blocker, blocked] = pairs[i];
+    if (swap) await client.createLink('Blocks', blocked, blocker);
+    else await client.createLink('Blocks', blocker, blocked);
+    if (i === 0) {
+      // Read it back: the blocker should show "blocks <blocked>".
+      const raw = await client.issue(blocker, ['issuelinks']);
+      const link = (raw.fields.issuelinks || []).find((l) => (l.outwardIssue || l.inwardIssue)?.key === blocked);
+      if (link && !link.outwardIssue) {
+        await client.deleteLink(link.id);
+        await client.createLink('Blocks', blocked, blocker);
+        swap = true;
+      }
+    }
+  }
+  return { ...state, links: pairs.length };
+}
+
+/** Step 4: move issues to In Progress or Done. */
+export async function seedStatuses(client, state) {
+  const moved = [];
+  for (const spec of DEMO_ISSUES.filter((x) => x.status !== 'new' && state.keys[x.ref])) {
+    const key = state.keys[spec.ref];
+    const { transitions = [] } = await client.transitions(key);
+    let t = transitions.find((x) => x.to?.statusCategory?.key === spec.status);
+    if (!t && spec.status === 'done') {
+      // Some workflows need In Progress first.
+      const step = transitions.find((x) => x.to?.statusCategory?.key === 'indeterminate');
+      if (step) {
+        await client.transition(key, step.id);
+        t = ((await client.transitions(key)).transitions || []).find((x) => x.to?.statusCategory?.key === 'done');
+      }
+    }
+    if (t) {
+      await client.transition(key, t.id);
+      moved.push(key);
+    }
+  }
+  const slipKey = state.keys[DEMO_SLIP.ref];
+  return {
+    ...state,
+    moved,
+    done: true,
+    next: `Open ${slipKey} and move its due date two weeks later. Ripple will comment on every issue in the other teams that goes late.`,
+    jql: `labels = ${jqlString(DEMO_LABEL)} ORDER BY key`,
+  };
+}

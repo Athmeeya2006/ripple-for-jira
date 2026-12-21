@@ -1,0 +1,42 @@
+{
+  "name": "ripple-ui",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview:build": "vite build --mode preview --outDir preview-build"
+  },
+  "dependencies": {
+    "@atlaskit/avatar": "^31.0.9",
+    "@atlaskit/badge": "^22.0.1",
+    "@atlaskit/button": "^25.8.6",
+    "@atlaskit/checkbox": "^19.3.5",
+    "@atlaskit/css-reset": "^8.4.11",
+    "@atlaskit/heading": "^8.0.1",
+    "@atlaskit/icon": "^38.5.1",
+    "@atlaskit/lozenge": "^17.0.15",
+    "@atlaskit/modal-dialog": "^17.5.2",
+    "@atlaskit/primitives": "^23.2.0",
+    "@atlaskit/progress-bar": "^5.3.7",
+    "@atlaskit/radio": "^10.2.8",
+    "@atlaskit/range": "^12.2.8",
+    "@atlaskit/section-message": "^10.3.1",
+    "@atlaskit/select": "^23.4.0",
+    "@atlaskit/spinner": "^20.4.5",
+    "@atlaskit/tabs": "^21.3.2",
+    "@atlaskit/textarea": "^11.0.2",
+    "@atlaskit/textfield": "^11.0.1",
+    "@atlaskit/toggle": "^17.3.8",
+    "@atlaskit/tokens": "^20.17.0",
+    "@atlaskit/tooltip": "^24.4.11",
+    "@forge/bridge": "^7.5.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
+    "vite": "^6.4.6"
+  }
+}

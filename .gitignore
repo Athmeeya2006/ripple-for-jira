@@ -1,0 +1,6 @@
+node_modules/
+static/ui/node_modules/
+static/ui/preview-build/
+.forge/
+*.log
+.DS_Store
