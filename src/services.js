@@ -761,14 +761,21 @@ export async function handleLinkCreated({ client, store, settings, today = today
  * Finds open issues whose due date passed since the last working day
  * and that block something, then tells the people downstream.
  */
-export async function dailySweep({ client, store, settings, today = todayUtc() }) {
+export async function dailySweep({ client, store, settings, today = todayUtc(), clock = Date.now, budgetMs = 480000 }) {
   if (!settings.alerts.enabled || !settings.alerts.dailySweep) return { skipped: 'sweep off' };
+  // The scheduled function may run 10 minutes; stop starting new issues at 8.
+  const stopAt = clock() + budgetMs;
   const since = addWorkdays(today, -1, makeCalendar(settings));
   const fieldMap = await loadFieldMap(client);
-  const raw = await client.search(`duedate < ${today} AND duedate >= ${since} AND statusCategory != Done ORDER BY duedate ASC`, { fields: ['summary', 'duedate', 'issuelinks'], max: 50 });
+  const raw = await client.search(`duedate < ${today} AND duedate >= ${since} AND statusCategory != Done ORDER BY duedate ASC`, { fields: ['summary', 'duedate', 'issuelinks', 'parent'], max: 50 });
   const results = [];
+  let unchecked = 0;
   for (const r of raw) {
-    const { nodes } = await loadNeighbourhood(client, [r.key], { settings, fieldMap, depth: 6 });
+    // No links and no parent: nothing can wait on it (an epic or initiative above
+    // would). Skip without reading more.
+    if (!(r.fields?.issuelinks || []).length && !r.fields?.parent) continue;
+    if (clock() > stopAt) { unchecked += 1; continue; }
+    const { nodes } = await loadNeighbourhood(client, [r.key], { settings, fieldMap, depth: 6, deadline: stopAt, clock });
     const graph = new DependencyGraph(nodes, settings);
     if (!graph.dependents.get(r.key)?.size) continue;
     const due = toDay(r.fields?.duedate);
@@ -780,7 +787,7 @@ export async function dailySweep({ client, store, settings, today = todayUtc() }
     });
     results.push({ key: r.key, ...out });
   }
-  return { checked: raw.length, results };
+  return { checked: raw.length, results, ...(unchecked ? { unchecked } : {}) };
 }
 
 export { jqlString };

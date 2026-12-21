@@ -842,3 +842,28 @@ describe('issue updates that cannot move a date', () => {
     assert.ok(graphReads(fake) > 0);
   });
 });
+
+describe('dailySweep on a busy site', () => {
+  test('an overdue issue with no links and no parent is skipped without reading its neighbours', async () => {
+    const { fake, client, store, settings } = await setup();
+    const n = fake.get('PLAT-1');
+    n.dueDate = addWorkdays(TODAY, -1);
+    for (const other of fake.nodes) other.links = other.links.filter((l) => l.key !== 'PLAT-1');
+    n.links = [];
+    n.parentKey = null;
+    const r = await svc.dailySweep({ client, store, settings, today: TODAY });
+    assert.equal(r.checked, 1);
+    assert.deepEqual(r.results, []);
+    assert.equal(fake.requests.filter((q) => q.path.includes('bulkfetch')).length, 0);
+  });
+
+  test('out of time: the rest are counted, not started', async () => {
+    const { fake, client, store, settings } = await setup();
+    fake.get('PLAT-1').dueDate = addWorkdays(TODAY, -1);
+    let t = 0;
+    const r = await svc.dailySweep({ client, store, settings, today: TODAY, budgetMs: 10, clock: () => (t += 100) });
+    assert.equal(r.unchecked, 1);
+    assert.deepEqual(r.results, []);
+    assert.equal(fake.comments.length, 0);
+  });
+});
