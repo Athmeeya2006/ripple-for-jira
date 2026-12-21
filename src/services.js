@@ -189,8 +189,10 @@ export async function warnAffectedTeams({ client, store, settings, today = today
   for (const a of targets) {
     if (warned.length >= settings.alerts.maxCommentsPerSlip) { skipped.push({ key: a.key, reason: 'limit' }); continue; }
     if (!dryRun && clock() > stopAt) { skipped.push({ key: a.key, reason: 'out of time, ask again to warn the rest' }); continue; }
-    const dedupe = `headsup:${a.key}:${key}:${a.afterFinish}`;
-    if (await wasAlerted(store, dedupe)) { skipped.push({ key: a.key, reason: 'already warned' }); continue; }
+    // One early warning per pair of issues per day, whatever slip is asked
+    // about: trying 3, 4 and 5 days must not post three comments.
+    const dedupe = `headsup:${a.key}:${key}:${toDay(today)}`;
+    if (await wasAlerted(store, dedupe)) { skipped.push({ key: a.key, reason: 'already warned today' }); continue; }
     const noticeDays = noticeBefore(today, missedDate(a), settings);
     const target = graph.get(a.key);
     if (!dryRun) {
@@ -200,7 +202,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
         failed.push({ key: a.key, status: e?.status || 0, reason: e?.status === 403 || e?.status === 401 ? 'You may not comment on this issue.' : 'Jira refused the comment.' });
         continue;
       }
-      await markAlerted(store, dedupe, { sourceKey: key, by: sender?.accountId || null });
+      await store.set(dedupe, { at: new Date().toISOString(), sourceKey: key, by: sender?.accountId || null }, { ttl: { value: 2, unit: 'DAYS' } });
     }
     warned.push({ key: a.key, summary: a.summary, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, missedDate: missedDate(a), delayDays: a.delayDays, state: a.afterState, noticeDays });
   }

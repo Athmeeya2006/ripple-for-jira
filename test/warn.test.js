@@ -50,7 +50,7 @@ describe('warnAffectedTeams', () => {
     const again = await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender });
     assert.equal(fake.comments.length, count);
     assert.equal(again.warned.length, 0);
-    assert.ok(again.skipped.every((s) => s.reason === 'already warned'));
+    assert.ok(again.skipped.every((s) => s.reason === 'already warned today'));
   });
 
   test('a dry run says who would be warned and posts nothing', async () => {
@@ -216,5 +216,41 @@ describe('warnAffectedTeams within the time limit', () => {
     assert.match(r.summary, /out of time/);
     const [entry] = await listActivity(store, 1);
     assert.equal(entry.notified.length, 1, 'what was posted is logged');
+  });
+});
+
+describe('early warnings cannot be used to spam', () => {
+  test('a different slip on the same day does not warn the same issues again', async () => {
+    const { fake, client, store, settings } = await setup();
+    await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender });
+    const count = fake.comments.length;
+    for (const days of [11, 12, 15]) {
+      const r = await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: days, sender });
+      assert.ok(r.warned.every((w) => !fake.comments.slice(0, count).some((c) => c.issueKey === w.key)), `slip ${days}: no repeat`);
+    }
+    const perIssue = {};
+    for (const c of fake.comments) perIssue[c.issueKey] = (perIssue[c.issueKey] || 0) + 1;
+    assert.ok(Object.values(perIssue).every((n) => n === 1), JSON.stringify(perIssue));
+  });
+
+  test('the next day, the same pair can be warned again', async () => {
+    const { fake, client, store, settings } = await setup();
+    await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender });
+    const count = fake.comments.length;
+    const r = await svc.warnAffectedTeams({ client, store, settings, today: '2027-01-05', issueKey: 'PLAT-1', shiftDays: 10, sender });
+    assert.ok(r.warned.length > 0);
+    assert.ok(fake.comments.length > count);
+  });
+
+  test('the daily marker expires on its own', async () => {
+    const { client, settings } = await setup();
+    const writes = [];
+    const store = new MemoryStore();
+    const set = store.set.bind(store);
+    store.set = async (k, v, opts) => { writes.push({ k, opts }); return set(k, v); };
+    await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender });
+    const markers = writes.filter((w) => w.k.startsWith('headsup:'));
+    assert.ok(markers.length > 0);
+    assert.ok(markers.every((w) => w.opts?.ttl?.unit === 'DAYS' && w.opts.ttl.value === 2));
   });
 });
