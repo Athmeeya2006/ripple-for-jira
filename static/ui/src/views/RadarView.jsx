@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import Button from '@atlaskit/button/new';
-import ModalDialog, { ModalTransition } from '@atlaskit/modal-dialog';
+import { Modal } from '@forge/bridge';
 import { useResolver } from '../hooks';
 import { Empty, ErrorState, IssueRef, Metric, Skeleton, StateLozenge, DateText, Assignee, Chain } from '../components/ui';
-import ImpactMapView from './ImpactMapView';
 import { plural, listWords } from '../format';
 
 function Slack({ item }) {
@@ -25,7 +24,9 @@ function Forecast({ item, today }) {
 
 export default function RadarView({ projectKey }) {
   const { loading, data, error, reload } = useResolver('projectRadar', { projectKey }, projectKey);
-  const [mapKey, setMapKey] = useState(null);
+  // A Jira modal, not one drawn inside this frame: the project page frame
+  // sizes to its content, so an in-frame modal can be clipped or off screen.
+  const setMapKey = (issueKey) => new Modal({ resource: 'ui', size: 'max', context: { view: 'impact', issueKey, shiftDays: 5 } }).open().catch(() => {});
 
   if (loading && !data) return <div className="r-stack-loose"><Skeleton lines={2} height={56} widths={['100%']} /><Skeleton lines={6} /></div>;
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -66,7 +67,7 @@ export default function RadarView({ projectKey }) {
         {atRisk.length === 0 ? (
           <p className="r-muted">Nothing in {projectKey} is being pushed late by the work it waits on.</p>
         ) : (
-          <table className="r-table">
+          <div className="r-table-scroll"><table className="r-table">
             <thead>
               <tr>
                 <th>Issue</th>
@@ -96,7 +97,7 @@ export default function RadarView({ projectKey }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
@@ -108,7 +109,7 @@ export default function RadarView({ projectKey }) {
         {waitingOnUs.length === 0 ? (
           <p className="r-muted">No other project waits on open work in {projectKey}.</p>
         ) : (
-          <table className="r-table">
+          <div className="r-table-scroll"><table className="r-table">
             <thead>
               <tr>
                 <th>Issue</th>
@@ -131,19 +132,12 @@ export default function RadarView({ projectKey }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
 
-      {data.truncated && <p className="r-small r-subtlest">This project has many links. Ripple shows the nearest 250 issues.</p>}
+      {data.truncated && <p className="r-small r-subtlest">This project is big, so Ripple shows part of it: its 300 most recently updated open issues and the nearest 250 linked issues.</p>}
 
-      <ModalTransition>
-        {mapKey && (
-          <ModalDialog onClose={() => setMapKey(null)} width="x-large" label={`Impact map for ${mapKey}`}>
-            <ImpactMapView issueKey={mapKey} initialShift={5} onClose={() => setMapKey(null)} />
-          </ModalDialog>
-        )}
-      </ModalTransition>
     </div>
   );
 }

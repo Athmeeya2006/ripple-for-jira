@@ -2,6 +2,15 @@
 
 **See who your slip hits, before it hits them.**
 
+Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) (Apps for Software Teams).
+
+> **Try it in five minutes.** Install Ripple on a Jira site, create three Scrum projects with
+> the keys `PLAT`, `PAY` and `APP`, open **Jira settings > Apps > Ripple** and press
+> **Load demo data**. Then open `PLAT-1` and drag the "What if it slips?" slider.
+>
+> The demo data is only a quick start. Ripple has no special cases for it: on any project it
+> reads your real "blocks" links, due dates, sprints, estimates and fix versions live.
+
 Ripple is an Atlassian Forge app for Jira. It reads the dependency links your teams already
 create ("blocks" / "is blocked by"), forecasts every linked issue across projects, and:
 
@@ -171,7 +180,10 @@ Jira events + daily schedule ──► triggers ──────────�
 | `scheduledTrigger` (daily) | Due dates that quietly passed |
 
 **Data access:** screens and Rovo read Jira **as the user** (`asUser`), so people only ever see
-what they're allowed to see. Triggers run as the app and only post comments.
+what they're allowed to see. Triggers run as the app and only post comments. Ripple's own
+records (go/no-go decisions, the slip log) are filtered through Jira's project permissions
+before they're shown, and settings and demo data are admin-only on the server, not just hidden
+in the screen.
 Teamwork Graph is queried with the curated `jiraWorkItemDevelopmentArtifacts` and
 `jiraWorkItemGoals` queries.
 
@@ -191,7 +203,7 @@ Teamwork Graph scopes for issues, linked development work and goals.
 manifest.yml           Forge modules, scopes and functions
 src/core/              forecasting engine (pure JavaScript, no Forge imports)
 src/jira/              REST client and bounded graph loaders
-src/twg/               Teamwork Graph query
+src/twg/               Teamwork Graph queries (code and goals linked to issues)
 src/storage/           settings, decisions, alert log
 src/services.js        one function per question
 src/handlers.js        resolvers, Rovo actions and triggers (thin shells)
@@ -208,7 +220,7 @@ test/                  node:test suites: engine, random-plan property tests, ale
 
 ```bash
 npm install
-npm test                          # 1,075 tests, a few seconds
+npm test                          # 1,090 tests, a few seconds
 npm run coverage                  # the same, with a coverage report (99% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install

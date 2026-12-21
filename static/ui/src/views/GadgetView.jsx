@@ -12,11 +12,15 @@ export function GadgetEdit({ context }) {
   const { loading, data, error, reload } = useResolver('projects', {}, 'projects');
   const [value, setValue] = useState(saved);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const options = (data || []).map((p) => ({ value: p.key, label: `${p.name} (${p.key})` }));
   const save = async () => {
     setSaving(true);
+    setSaveError(null);
     try {
       await view.submit({ projectKey: value, refresh: 30 });
+    } catch (e) {
+      setSaveError({ message: `The gadget was not saved: ${e?.message || 'Jira refused the change.'}` });
     } finally {
       setSaving(false);
     }
@@ -29,6 +33,7 @@ export function GadgetEdit({ context }) {
         <Select inputId="gadget-project" isLoading={loading} options={options} value={options.find((o) => o.value === value) || null} onChange={(o) => setValue(o?.value || null)} placeholder="Choose a project" />
         <span className="r-help">The gadget shows this project's issues that other teams' work makes late, and its next release.</span>
       </div>
+      {saveError && <ErrorState error={saveError} onRetry={save} />}
       <div className="r-row">
         <Button appearance="primary" onClick={save} isDisabled={!value} isLoading={saving}>Save</Button>
         <Button appearance="subtle" onClick={() => view.close?.()}>Cancel</Button>

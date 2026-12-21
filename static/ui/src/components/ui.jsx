@@ -30,7 +30,8 @@ export function DecisionLozenge({ decision }) {
 
 export function TypeIcon({ type }) {
   const name = (type?.name || type || '').toString();
-  if (type?.iconUrl) return <img src={type.iconUrl} alt={name} width={16} height={16} style={{ flex: 'none' }} />;
+  const [broken, setBroken] = React.useState(false);
+  if (type?.iconUrl && !broken) return <img src={type.iconUrl} alt={name} width={16} height={16} style={{ flex: 'none' }} onError={() => setBroken(true)} />;
   const kind = /bug/i.test(name) ? 'bug' : /epic/i.test(name) ? 'epic' : /story/i.test(name) ? 'story' : /task/i.test(name) ? 'task' : 'other';
   const letter = { bug: '!', epic: '⚡', story: 'S', task: '✓', other: '•' }[kind];
   return <span className={`r-issue-type ${kind}`} role="img" aria-label={name || 'Issue'} title={name}>{letter}</span>;

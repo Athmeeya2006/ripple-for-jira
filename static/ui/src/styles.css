@@ -238,3 +238,6 @@ p { margin: 0; }
 .r-metrics-compact .r-metric { padding: var(--ds-space-100, 8px) var(--ds-space-150, 12px); }
 .r-metrics-compact .r-metric-value { font: var(--ds-font-heading-medium, 600 20px/24px sans-serif); }
 .r-tag-danger { color: var(--ds-text-danger, #ae2e24); background: var(--ds-background-danger, #ffeceb); }
+
+/* Wide tables scroll sideways in narrow Jira pages. */
+.r-table-scroll { overflow-x: auto; max-width: 100%; }

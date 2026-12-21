@@ -292,7 +292,7 @@ export default function ReleaseDetail({ versionId, onBack }) {
         <Metric label="Done" value={`${s.done}/${s.total}`} help={`${s.percentDone}% of issues`} />
         <Metric label="Last issue lands" value={s.forecastFinish ? shortDate(s.forecastFinish, r.today) : '—'} tone={s.slack !== null && s.slack < 0 ? 'late' : undefined} help={s.slack === null ? 'Nothing open' : s.slack < 0 ? `${workdays(s.slack)} after the release` : `${workdays(s.slack)} before the release`} />
         <Metric label="Depends on" value={s.externalProjects.length || 0} help={s.externalProjects.length ? listWords(s.externalProjects) : 'No other teams'} />
-        <Metric label="Code trail" value={r.graphAvailable ? 'Linked' : '—'} help={r.graphAvailable ? 'From Teamwork Graph' : 'Teamwork Graph not available'} />
+        <Metric label="Code trail" value={r.graphAvailable ? 'Linked' : '—'} help={r.graphAvailable ? 'From Teamwork Graph' : r.graphSkipped ? 'Skipped to answer in time. Reload to try again.' : 'Teamwork Graph not available'} />
       </div>
 
       <div className="r-two-col">
@@ -306,7 +306,7 @@ export default function ReleaseDetail({ versionId, onBack }) {
           <DecisionPanel report={r} onSaved={reload} />
         </div>
       </div>
-      {r.truncated && <p className="r-small r-subtlest">This release has many links. Ripple looked at the nearest 250 issues.</p>}
+      {r.truncated && <p className="r-small r-subtlest">This release is big, so Ripple checked part of it: up to 300 of its issues and the nearest 250 linked issues.</p>}
       <p className="r-small r-subtlest">{plural(s.total, 'issue')} in this release. Dates are forecast in working days from each issue's due date or sprint, pushed by anything it waits on.</p>
     </div>
   );

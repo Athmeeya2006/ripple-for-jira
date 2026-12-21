@@ -306,7 +306,15 @@ function HowItWorks() {
 }
 
 export default function AdminPage() {
-  const { data: who } = useResolver('whoami', {}, 'whoami');
+  const { data: who, loading, error, reload } = useResolver('whoami', {}, 'whoami');
+  if (loading || error) {
+    return (
+      <div className="r-page">
+        <PageHeader title="Ripple settings" subtitle="Forecasting, slip alerts and demo data for your whole Jira site." />
+        {error ? <ErrorState error={error} onRetry={reload} /> : <Skeleton lines={6} />}
+      </div>
+    );
+  }
   return (
     <div className="r-page">
       <PageHeader title="Ripple settings" subtitle="Forecasting, slip alerts and demo data for your whole Jira site." />

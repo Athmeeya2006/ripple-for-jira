@@ -6,7 +6,7 @@
 import * as svc from './services.js';
 import { getSettings, listActivity, listAllDecisions, listDecisions, saveSettings } from './storage/store.js';
 import { seedIssues, seedLinks, seedStatuses, seedVersions } from './demo/seed.js';
-import { JiraError } from './jira/client.js';
+import { JiraError, assertId, mapLimit } from './jira/client.js';
 
 export function friendlyError(error) {
   if (error instanceof JiraError) {
@@ -27,6 +27,45 @@ function contextKeys(context = {}) {
     accountId: context.accountId || null,
     cloudId: context.cloudId || null,
   };
+}
+
+const keyProject = (key) => (typeof key === 'string' && key.includes('-') ? key.slice(0, key.lastIndexOf('-')) : null);
+
+/**
+ * Of some project keys, the ones the current user may browse. Stored records
+ * (decisions, the alert log) can name any project, so each read is filtered
+ * through Jira's own permissions: a project the user can't open answers 404.
+ */
+export async function visibleProjects(client, keys, limit = 25) {
+  const unique = [...new Set(keys.filter((k) => typeof k === 'string' && k))].slice(0, limit);
+  const seen = await mapLimit(unique, 5, async (key) => {
+    try {
+      await client.project(key);
+      return key;
+    } catch (error) {
+      if (error instanceof JiraError && [400, 401, 403, 404].includes(error.status)) return null;
+      throw error;
+    }
+  });
+  return new Set(seen.filter(Boolean));
+}
+
+// Releases in the alert log read "Name (KEY)".
+const releaseProject = (r) => (typeof r === 'string' ? /\(([A-Z][A-Z0-9_]*)\)\s*$/.exec(r)?.[1] : r?.projectKey) || null;
+
+/** Keep the records a user may see, trimming per-issue lists to visible projects. */
+export async function filterActivity(client, entries) {
+  const projectOf = (item) => item?.projectKey || keyProject(item?.key);
+  const keys = entries.flatMap((e) => [e.sourceProject || keyProject(e.sourceKey), ...['notified', 'recovered', 'failed'].flatMap((f) => (e[f] || []).map(projectOf)), ...(e.releases || []).map(releaseProject)]);
+  const ok = await visibleProjects(client, keys);
+  return entries
+    .filter((e) => ok.has(e.sourceProject || keyProject(e.sourceKey)))
+    .map((e) => {
+      const out = { ...e };
+      for (const f of ['notified', 'recovered', 'failed']) if (Array.isArray(e[f])) out[f] = e[f].filter((i) => ok.has(projectOf(i)));
+      if (Array.isArray(e.releases)) out.releases = e.releases.filter((r) => ok.has(releaseProject(r)));
+      return out;
+    });
 }
 
 /** UI resolver definitions: name -> async ({ payload, context }, deps) => result */
@@ -64,10 +103,18 @@ export const resolverDefs = {
     return svc.saveDecision({ store: deps.store, client, settings, versionId: payload.versionId, decision: payload.decision, note: payload.note, user: { accountId: me.accountId || contextKeys(context).accountId, displayName: me.displayName }, today: deps.today });
   },
   async decisions({ payload }, deps) {
-    return payload?.versionId ? listDecisions(deps.store, payload.versionId) : listAllDecisions(deps.store);
+    const client = deps.userJira();
+    if (payload?.versionId) {
+      // Only someone who can see the release sees its decisions.
+      await client.version(assertId(payload.versionId));
+      return listDecisions(deps.store, payload.versionId);
+    }
+    const all = await listAllDecisions(deps.store);
+    const ok = await visibleProjects(client, all.map((d) => d.projectKey));
+    return all.filter((d) => ok.has(d.projectKey));
   },
   async activity(_req, deps) {
-    return listActivity(deps.store, 30);
+    return filterActivity(deps.userJira(), await listActivity(deps.store, 30));
   },
   async gadget({ payload, context }, deps) {
     const settings = await getSettings(deps.store);

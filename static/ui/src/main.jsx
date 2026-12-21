@@ -51,6 +51,7 @@ function PreviewModalHost() {
 
 function App() {
   const [context, setContext] = useState(null);
+  const [failed, setFailed] = useState(null);
   useEffect(() => {
     (async () => {
       try {
@@ -58,11 +59,17 @@ function App() {
       } catch (e) {
         console.warn('Ripple: theme not enabled', e?.message);
       }
-      const ctx = await view.getContext();
-      setLocale(ctx.locale);
-      setContext(ctx);
+      try {
+        const ctx = await view.getContext();
+        setLocale(ctx.locale);
+        setContext(ctx);
+      } catch (e) {
+        console.error('Ripple: could not read the Jira context', e?.message);
+        setFailed({ message: 'Ripple could not start in this Jira page. Reload the page to try again.' });
+      }
     })();
   }, []);
+  if (failed) return <div style={{ padding: 16 }}><ErrorState error={failed} onRetry={() => window.location.reload()} /></div>;
   if (!context) return <div style={{ padding: 16 }}><Skeleton lines={4} /></div>;
   const ext = context.extension || {};
   let screen;

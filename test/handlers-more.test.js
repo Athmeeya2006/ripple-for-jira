@@ -205,10 +205,61 @@ describe('resolvers: inputs and context', () => {
 
   test('activity returns at most 30 entries, newest first', async () => {
     const { store, d } = makeDeps();
-    for (let i = 0; i < 35; i += 1) await logActivity(store, { n: i }, 1_000_000 + i);
+    for (let i = 0; i < 35; i += 1) await logActivity(store, { n: i, sourceKey: 'PAY-1', sourceProject: 'PAY' }, 1_000_000 + i);
     const r = await call(d, 'activity');
     assert.equal(r.data.length, 30);
     assert.equal(r.data[0].n, 34);
+  });
+
+  test('decisions leave out projects the user cannot browse', async () => {
+    const hide = (method, p) => (p === '/rest/api/3/project/APP' || /^\/rest\/api\/3\/version\//.test(p) && hidden.has(p) ? 404 : 0);
+    const hidden = new Set();
+    const { fake, d } = makeDeps({ fail: (m, p) => hide(m, p) });
+    const [pay, app] = ['PAY', 'APP'].map((k) => fake.versions.find((v) => v.projectKey === k));
+    await call(d, 'recordDecision', { versionId: pay.id, decision: 'go' });
+    await call(d, 'recordDecision', { versionId: app.id, decision: 'noGo' }).catch(() => null);
+    const { store } = d;
+    // A decision written while the user still could see APP:
+    const { recordDecision } = await import('../src/storage/store.js');
+    await recordDecision(store, { versionId: app.id, versionName: app.name, projectKey: 'APP', decision: 'noGo', note: 'secret plan' });
+    const all = (await call(d, 'decisions', {})).data;
+    assert.ok(all.length >= 1);
+    assert.ok(all.every((x) => x.projectKey !== 'APP'));
+    hidden.add(`/rest/api/3/version/${app.id}`);
+    const one = await call(d, 'decisions', { versionId: app.id });
+    assert.equal(one.ok, false);
+    assert.equal(one.error.status, 404);
+  });
+
+  test('decisions for one version reject a bad id', async () => {
+    const { d } = makeDeps();
+    const r = await call(d, 'decisions', { versionId: '1 OR 1=1' });
+    assert.equal(r.ok, false);
+    assert.equal(r.error.status, 400);
+  });
+
+  test('activity hides entries and issues from projects the user cannot browse', async () => {
+    const { store, d } = makeDeps({ fail: (m, p) => (p === '/rest/api/3/project/APP' ? 403 : 0) });
+    await logActivity(store, { kind: 'slip', sourceKey: 'APP-1', sourceProject: 'APP', sourceSummary: 'secret' }, 1_000_000);
+    await logActivity(store, {
+      kind: 'slip', sourceKey: 'PAY-1', sourceProject: 'PAY',
+      notified: [{ key: 'PAY-3', projectKey: 'PAY' }, { key: 'APP-7', projectKey: 'APP' }],
+      failed: [{ key: 'APP-2', status: 403 }], recovered: [],
+      releases: ['Cards 3.0 (PAY)', 'Saved cards (APP)'],
+    }, 1_000_001);
+    const r = await call(d, 'activity');
+    assert.equal(r.ok, true);
+    assert.equal(r.data.length, 1);
+    assert.deepEqual(r.data[0].notified.map((n) => n.key), ['PAY-3']);
+    assert.deepEqual(r.data[0].failed, []);
+    assert.deepEqual(r.data[0].releases, ['Cards 3.0 (PAY)']);
+  });
+
+  test('activity passes on errors that are not about permissions', async () => {
+    const { store, d } = makeDeps({ fail: (m, p) => (p === '/rest/api/3/project/PAY' ? 500 : 0) });
+    await logActivity(store, { kind: 'slip', sourceKey: 'PAY-1', sourceProject: 'PAY' }, 1_000_000);
+    const r = await call(d, 'activity');
+    assert.equal(r.ok, false);
   });
 
   test('whoami reports admin rights, and a failing permission check means not admin', async () => {

@@ -108,7 +108,8 @@ export async function loadProjectGraph(client, projectKey, { settings = {}, dead
   const raw = await client.search(`project = ${jqlString(key)} AND statusCategory != Done ORDER BY updated DESC`, { fields: fieldsFor(fieldMap), max: LIMITS.projectSeeds });
   const seeds = raw.map((r) => normalizeIssue(r, fieldMap, settings)).filter((n) => dependencyKeys(n, settings).length);
   const { nodes, truncated } = await loadNeighbourhood(client, seeds, { settings, fieldMap, depth: LIMITS.depth, deadline, clock });
-  return { graph: new DependencyGraph(nodes, settings), truncated, fieldMap, projectKey: key, scanned: raw.length };
+  // A project with more open issues than Ripple reads is a partial picture too.
+  return { graph: new DependencyGraph(nodes, settings), truncated: truncated || raw.length >= LIMITS.projectSeeds, fieldMap, projectKey: key, scanned: raw.length };
 }
 
 function normalizeVersion(v, projectKey) {
@@ -180,7 +181,8 @@ export async function loadVersionContext(client, versionId, { settings = {}, dea
     versionKeys: issues.map((n) => n.key),
     addedAt,
     openPrKeys,
-    truncated,
+    // A release bigger than Ripple reads is judged on part of its issues: say so.
+    truncated: truncated || raw.length >= LIMITS.versionIssues,
   };
 }
 

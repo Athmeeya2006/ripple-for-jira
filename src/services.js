@@ -23,7 +23,22 @@ const forecastOptions = (settings, today) => ({ settings, today });
 // (about 55 seconds).
 export const SCREEN_BUDGET_MS = 15000;
 export const EVENT_BUDGET_MS = 40000;
+// Rovo gives up on an action sooner than a screen does, so answers there
+// stop widening earlier and leave time for the Teamwork Graph.
+export const ACTION_BUDGET_MS = 10000;
+// After the Jira reads, Teamwork Graph lookups get what is left of this,
+// and are skipped when less than TWG_MIN_MS remains.
+export const SCREEN_HARD_STOP_MS = 20000;
+export const TWG_MIN_MS = 3000;
 const screenDeadline = () => Date.now() + SCREEN_BUDGET_MS;
+
+/** Resolve to `fallback` if `promise` takes longer than `ms`. */
+export function withTimeout(promise, ms, fallback = null) {
+  if (!(ms > 0)) return Promise.resolve(fallback);
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), ms); });
+  return Promise.race([Promise.resolve(promise).catch(() => fallback), late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * Goals (Teamwork Graph) linked to some issues or to the epics they sit in.
@@ -231,16 +246,26 @@ const slim = ({ key, summary, projectKey, state, finish, needBy, slack, rootCaus
 
 // ------------------------------------------------------------------ releases
 
-export async function getReleaseReadiness({ client, settings, today = todayUtc(), versionId, requestGraph, cloudId, store }) {
+export async function getReleaseReadiness({ client, settings, today = todayUtc(), versionId, requestGraph, cloudId, store, clock = Date.now }) {
+  const hardStop = clock() + SCREEN_HARD_STOP_MS;
   const ctx = await loadVersionContext(client, versionId, { settings, deadline: screenDeadline() });
   const fc = computeForecast(ctx.graph, forecastOptions(settings, today));
   const doneNodes = ctx.versionKeys.map((k) => ctx.graph.get(k)).filter((n) => n && isDone(n));
-  let devArtifacts = requestGraph ? await fetchDevArtifacts(requestGraph, cloudId, doneNodes) : null;
+  // The Teamwork Graph lookups run side by side, in the time the Jira reads left.
+  // Out of time, they are skipped: the code-trail check and goals then don't show,
+  // rather than the whole screen timing out.
+  const left = hardStop - clock();
+  const twg = requestGraph && left >= TWG_MIN_MS;
+  const releaseDate = evaluateRelease({ ...ctx, forecast: fc, devArtifacts: null }, { today, settings, readiness: settings.readiness }).stats.releaseDate;
+  const [artifacts, goals] = await Promise.all([
+    twg ? withTimeout(fetchDevArtifacts(requestGraph, cloudId, doneNodes), left, null) : null,
+    twg ? withTimeout(goalsFor({ requestGraph, cloudId, graph: ctx.graph, forecast: fc, keys: ctx.versionKeys, releaseDate }), left, null) : null,
+  ]);
+  let devArtifacts = artifacts;
   // Nothing linked anywhere, and Jira sees no pull requests in the project: most likely no
   // development tool is connected (or graph scopes were declined). Don't flag every issue.
   if (devArtifacts && !ctx.openPrKeys && [...devArtifacts.values()].every((v) => v.total === 0)) devArtifacts = null;
   const report = evaluateRelease({ ...ctx, forecast: fc, devArtifacts }, { today, settings, readiness: settings.readiness });
-  const goals = await goalsFor({ requestGraph, cloudId, graph: ctx.graph, forecast: fc, keys: ctx.versionKeys, releaseDate: report.stats.releaseDate });
   // Everything the screen needs to show a key nicely.
   const index = {};
   for (const n of ctx.graph.nodes.values()) {
@@ -249,7 +274,7 @@ export async function getReleaseReadiness({ client, settings, today = todayUtc()
   }
   const decisions = store ? await listDecisions(store, ctx.version.id, 10) : [];
   const codeTrail = devArtifacts ? Object.fromEntries([...devArtifacts.entries()].map(([k, v]) => [k, { pullRequests: v.pullRequests.length, repositories: v.repositories, total: v.total }])) : null;
-  return { ...report, today, index, decisions, codeTrail, goals, graphAvailable: Boolean(devArtifacts), truncated: ctx.truncated, siteUrl: await siteUrlOf(client) };
+  return { ...report, today, index, decisions, codeTrail, goals, graphAvailable: Boolean(devArtifacts), graphSkipped: Boolean(requestGraph) && !twg, truncated: ctx.truncated, siteUrl: await siteUrlOf(client) };
 }
 
 /** Short verdicts for the next few releases of a project. */
@@ -271,7 +296,8 @@ export async function getReleases({ client, settings, today = todayUtc(), projec
   return { projectKey, today, versions: [...evaluated, ...versions.slice(evaluate)] };
 }
 
-export async function readinessSummary({ client, settings, today = todayUtc(), projectKey, versionName, requestGraph, cloudId }) {
+export async function readinessSummary({ client, settings, today = todayUtc(), projectKey, versionName, requestGraph, cloudId, clock = Date.now }) {
+  const start = clock();
   const key = assertProjectKey(projectKey);
   const versions = await loadUpcomingVersions(client, key);
   if (!versions.length) return { found: false, summary: `${key} has no unreleased versions.` };
@@ -279,7 +305,7 @@ export async function readinessSummary({ client, settings, today = todayUtc(), p
     ? versions.find((v) => v.name.toLowerCase() === String(versionName).trim().toLowerCase())
     : versions[0];
   if (!version) return { found: false, summary: `${key} has no unreleased version called "${versionName}". Upcoming: ${versions.map((v) => v.name).join(', ')}.` };
-  const ctx = await loadVersionContext(client, version.id, { settings, deadline: screenDeadline() });
+  const ctx = await loadVersionContext(client, version.id, { settings, deadline: start + ACTION_BUDGET_MS, clock });
   const fc = computeForecast(ctx.graph, forecastOptions(settings, today));
   const r = evaluateRelease({ ...ctx, forecast: fc, devArtifacts: null }, { today, settings, readiness: settings.readiness });
   const lines = [r.headline, `${r.stats.done} of ${r.stats.total} issues done; release date ${r.stats.releaseDate || 'not set'}; everything forecast to land by ${r.stats.forecastFinish || 'n/a'}.`];
@@ -291,7 +317,9 @@ export async function readinessSummary({ client, settings, today = todayUtc(), p
     lines.push('Ways to bring it back on time:');
     for (const o of r.rescue.options) lines.push(`  - ${describeRescueOption(o)}`);
   }
-  const goals = await goalsFor({ requestGraph, cloudId, graph: ctx.graph, forecast: fc, keys: ctx.versionKeys, releaseDate: r.stats.releaseDate });
+  const goalTime = start + ACTION_BUDGET_MS + 4000 - clock();
+  const goals = goalTime >= TWG_MIN_MS ? await withTimeout(goalsFor({ requestGraph, cloudId, graph: ctx.graph, forecast: fc, keys: ctx.versionKeys, releaseDate: r.stats.releaseDate }), goalTime, null) : null;
+  if (ctx.truncated) lines.push('Note: this release is big, so Ripple checked part of it. Open it in Ripple for the full check.');
   if (goals?.length) {
     lines.push('Company goals this release supports:');
     for (const g of goals) lines.push(`  - ${describeGoal(g)}`);
@@ -327,11 +355,14 @@ export async function getReleaseTrains({ client, settings, today = todayUtc(), m
       return { name: t.name, checked: false, versions: t.versions.map((v) => ({ id: v.id, name: v.name, projectKey: v.projectKey, projectName: v.projectName, releaseDate: v.releaseDate })) };
     }
     const reports = await mapLimit(t.versions, 2, async (v) => {
+      if (clock() > deadline) return null;
       const ctx = await loadVersionContext(client, v.id, { settings, deadline, clock });
       const fc = computeForecast(ctx.graph, forecastOptions(settings, today));
       const r = evaluateRelease({ ...ctx, forecast: fc, devArtifacts: null }, { today, settings, readiness: settings.readiness });
       return { ...r, version: { ...r.version, projectKey: v.projectKey, projectName: v.projectName } };
     });
+    // Ran out of time partway: list the train unchecked rather than judge half of it.
+    if (reports.some((r) => r === null)) return { name: t.name, checked: false, versions: t.versions.map((v) => ({ id: v.id, name: v.name, projectKey: v.projectKey, projectName: v.projectName, releaseDate: v.releaseDate })) };
     const train = evaluateTrain(t.name, reports);
     return {
       ...train,

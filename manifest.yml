@@ -20,6 +20,8 @@ permissions:
     - read:graph:branch:external
     - read:graph:build:external
     - read:graph:deployment:external
+    # Development artifacts can include designs; without this scope the query can come back empty.
+    - read:graph:design:external
     - read:graph:goal:atlassian
   content:
     styles:
@@ -53,7 +55,8 @@ modules:
     - key: ripple-dashboard-gadget
       title: Ripple cross-team risk
       description: Issues late because of other teams' work, who is waiting on you, and whether the next release is ready.
-      thumbnail: resource:ui;ripple-icon.svg
+      # The gadget picker wants an absolute URL here.
+      thumbnail: https://raw.githubusercontent.com/Athmeeya2006/ripple-for-jira/main/static/ui/public/ripple-icon.svg
       resource: ui
       resolver:
         function: resolver
