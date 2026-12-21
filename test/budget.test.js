@@ -61,7 +61,7 @@ describe('release check within the time limit', () => {
     const r = await svc.getReleaseReadiness({ client, settings, today: TODAY, versionId: app.id, requestGraph: () => new Promise(() => {}), cloudId: 'c', clock });
     assert.ok(Date.now() - started < svc.TWG_MIN_MS + 2000);
     assert.equal(r.graphAvailable, false);
-    assert.equal(r.graphSkipped, false);
+    assert.equal(r.graphSkipped, true, 'timed out: say it was skipped, not that the graph is unavailable');
     assert.ok(r.verdict);
   });
 
@@ -126,3 +126,4 @@ describe('release trains within the time limit', () => {
     assert.equal(r.trains[0].versions.length, 2);
   });
 });
+

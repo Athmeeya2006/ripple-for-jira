@@ -6,6 +6,7 @@ import { issueRescue } from '@core/rescue.js';
 import { useModel, useResolver, useWhatIf } from '../hooks';
 import { Empty, ErrorState, IssueRef, Skeleton, StateLozenge, Chain, Assignee } from '../components/ui';
 import { SlipSlider, SlipResult } from '../components/WhatIf';
+import WarnTeams from '../components/WarnTeams';
 import { shortDate, workdays, plural, listWords } from '../format';
 
 function reasonLine(key, fc, graph, today) {
@@ -220,6 +221,9 @@ export default function IssueContextView({ context }) {
         <section className="r-whatif r-stack" aria-label="What if this slips">
           <SlipSlider value={slip} onChange={setSlip} issueKey={issueKey} />
           {slip > 0 && <SlipResult result={result} today={today} limit={4} siteUrl={data.siteUrl} />}
+          {slip > 0 && result?.affected.some((a) => !a.isSource && a.afterState === 'late') && (
+            <WarnTeams issueKey={issueKey} slip={slip} today={today} siteUrl={data.siteUrl} />
+          )}
         </section>
       )}
 

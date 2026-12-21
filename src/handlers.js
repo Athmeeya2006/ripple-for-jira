@@ -36,15 +36,16 @@ const keyProject = (key) => (typeof key === 'string' && key.includes('-') ? key.
  * (decisions, the alert log) can name any project, so each read is filtered
  * through Jira's own permissions: a project the user can't open answers 404.
  */
-export async function visibleProjects(client, keys, limit = 25) {
+export async function visibleProjects(client, keys, limit = 50) {
   const unique = [...new Set(keys.filter((k) => typeof k === 'string' && k))].slice(0, limit);
   const seen = await mapLimit(unique, 5, async (key) => {
     try {
       await client.project(key);
       return key;
-    } catch (error) {
-      if (error instanceof JiraError && [400, 401, 403, 404].includes(error.status)) return null;
-      throw error;
+    } catch {
+      // Fail closed: a project Ripple can't confirm (no permission, or Jira
+      // busy) is left out, and the rest of the list still shows.
+      return null;
     }
   });
   return new Set(seen.filter(Boolean));
@@ -56,8 +57,10 @@ const releaseProject = (r) => (typeof r === 'string' ? /\(([A-Z][A-Z0-9_]*)\)\s*
 /** Keep the records a user may see, trimming per-issue lists to visible projects. */
 export async function filterActivity(client, entries) {
   const projectOf = (item) => item?.projectKey || keyProject(item?.key);
-  const keys = entries.flatMap((e) => [e.sourceProject || keyProject(e.sourceKey), ...['notified', 'recovered', 'failed'].flatMap((f) => (e[f] || []).map(projectOf)), ...(e.releases || []).map(releaseProject)]);
-  const ok = await visibleProjects(client, keys);
+  // Source projects first, so they are checked even when the list is long.
+  const sources = entries.map((e) => e.sourceProject || keyProject(e.sourceKey));
+  const others = entries.flatMap((e) => [...['notified', 'recovered', 'failed'].flatMap((f) => (e[f] || []).map(projectOf)), ...(e.releases || []).map(releaseProject)]);
+  const ok = await visibleProjects(client, [...sources, ...others]);
   return entries
     .filter((e) => ok.has(e.sourceProject || keyProject(e.sourceKey)))
     .map((e) => {
@@ -65,7 +68,9 @@ export async function filterActivity(client, entries) {
       for (const f of ['notified', 'recovered', 'failed']) if (Array.isArray(e[f])) out[f] = e[f].filter((i) => ok.has(projectOf(i)));
       if (Array.isArray(e.releases)) out.releases = e.releases.filter((r) => ok.has(releaseProject(r)));
       return out;
-    });
+    })
+    // A warning about one issue the person can't see says nothing to them.
+    .filter((e) => !['newBlocker', 'headsUp'].includes(e.kind) || (e.notified || []).length > 0);
 }
 
 /** UI resolver definitions: name -> async ({ payload, context }, deps) => result */
@@ -137,6 +142,20 @@ export const resolverDefs = {
   async saveSettings({ payload }, deps) {
     if (!(await deps.userJira().isAdmin())) throw new JiraError(403, 'Only Jira admins can change Ripple settings.', null, { friendly: true });
     return saveSettings(deps.store, payload.settings);
+  },
+  /** The issue panel's "Warn the teams": preview with dryRun, then post. Runs as the person. */
+  async warnTeams({ payload, context }, deps) {
+    const settings = await getSettings(deps.store);
+    const client = deps.userJira();
+    const me = await client.myself().catch(() => null);
+    return svc.warnAffectedTeams({
+      client, store: deps.store, settings, today: deps.today,
+      issueKey: payload?.issueKey || contextKeys(context).issueKey,
+      shiftDays: payload?.slipDays,
+      note: typeof payload?.note === 'string' && payload.note.trim() ? payload.note.trim().slice(0, 500) : undefined,
+      dryRun: Boolean(payload?.dryRun),
+      sender: me ? { accountId: me.accountId, displayName: me.displayName } : null,
+    });
   },
   async linkTypes(_req, deps) {
     const data = await deps.userJira().linkTypes();

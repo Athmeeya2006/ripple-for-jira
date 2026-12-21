@@ -24,7 +24,7 @@ create ("blocks" / "is blocked by"), forecasts every linked issue across project
 - shows on each issue what it waits on, who waits on it, and what a slip would break;
 - comments on the *waiting* team's issues the moment a blocker slips (and only then), saying
   how many working days of warning they are getting;
-- lets anyone warn the affected teams from Rovo *before* a slip happens ("PLAT-1 will slip a
+- lets anyone warn the affected teams *before* a slip happens, from the issue panel or Rovo ("PLAT-1 will slip a
   week, warn the teams it hits");
 - runs a go/no-go check on any release, including what it waits on in other teams;
 - when a release is going to be late, works out the cheapest way to get it back on time;
@@ -234,7 +234,7 @@ test/                  node:test suites: engine, random-plan property tests, ale
 
 ```bash
 npm install
-npm test                          # 1,118 tests, a few seconds
+npm test                          # 1,125 tests, a few seconds
 npm run coverage                  # the same, with a coverage report (98% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install

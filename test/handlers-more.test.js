@@ -255,11 +255,32 @@ describe('resolvers: inputs and context', () => {
     assert.deepEqual(r.data[0].releases, ['Cards 3.0 (PAY)']);
   });
 
-  test('activity passes on errors that are not about permissions', async () => {
-    const { store, d } = makeDeps({ fail: (m, p) => (p === '/rest/api/3/project/PAY' ? 500 : 0) });
+  test('activity fails closed when Jira is busy: that project is hidden, the rest still shows', async () => {
+    const { store, d } = makeDeps({ fail: (m, p) => (p === '/rest/api/3/project/PAY' ? 429 : 0) });
     await logActivity(store, { kind: 'slip', sourceKey: 'PAY-1', sourceProject: 'PAY' }, 1_000_000);
+    await logActivity(store, { kind: 'slip', sourceKey: 'APP-1', sourceProject: 'APP' }, 1_000_001);
     const r = await call(d, 'activity');
-    assert.equal(r.ok, false);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.data.map((e) => e.sourceKey), ['APP-1']);
+  });
+
+  test('a blocker or early warning whose only issue is hidden is left out', async () => {
+    const { store, d } = makeDeps({ fail: (m, p) => (p === '/rest/api/3/project/APP' ? 404 : 0) });
+    await logActivity(store, { kind: 'newBlocker', sourceKey: 'PAY-1', sourceProject: 'PAY', notified: [{ key: 'APP-2', projectKey: 'APP' }] }, 1_000_000);
+    await logActivity(store, { kind: 'headsUp', sourceKey: 'PAY-2', sourceProject: 'PAY', notified: [{ key: 'APP-3', projectKey: 'APP' }] }, 1_000_001);
+    await logActivity(store, { kind: 'slip', sourceKey: 'PAY-3', sourceProject: 'PAY', notified: [{ key: 'APP-4', projectKey: 'APP' }] }, 1_000_002);
+    const r = await call(d, 'activity');
+    assert.deepEqual(r.data.map((e) => e.sourceKey), ['PAY-3']);
+  });
+
+  test('source projects are checked first, so a long log keeps its own entries', async () => {
+    const { handlers } = { handlers: await import('../src/handlers.js') };
+    const asked = [];
+    const client = { project: async (k) => { asked.push(k); return { key: k }; } };
+    const entries = Array.from({ length: 30 }, (_, i) => ({ kind: 'slip', sourceKey: `S${i}-1`, sourceProject: `S${i}`, notified: [{ key: `N${i}-1`, projectKey: `N${i}` }, { key: `M${i}-1`, projectKey: `M${i}` }] }));
+    const out = await handlers.filterActivity(client, entries);
+    assert.equal(out.length, 30);
+    assert.deepEqual(asked.slice(0, 30).sort(), entries.map((e) => e.sourceProject).sort());
   });
 
   test('whoami reports admin rights, and a failing permission check means not admin', async () => {

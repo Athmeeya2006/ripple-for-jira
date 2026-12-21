@@ -153,3 +153,68 @@ describe('buildHeadsUpComment', () => {
     assert.match(t, /4 working days later than now/);
   });
 });
+
+describe('the issue panel resolver', () => {
+  const deps = (client, store) => ({ userJira: () => client, appJira: () => client, store, today: TODAY });
+  const callResolver = async (d, payload, context = {}) => {
+    const { resolverDefs, safe } = await import('../src/handlers.js');
+    return safe(resolverDefs.warnTeams, () => d)({ payload, context });
+  };
+
+  test('previews first and posts nothing, then posts on confirm', async () => {
+    const { fake, client, store } = await setup();
+    const d = deps(client, store);
+    const preview = await callResolver(d, { issueKey: 'PLAT-1', slipDays: 10, dryRun: true });
+    assert.equal(preview.ok, true);
+    assert.ok(preview.data.warned.length > 0);
+    assert.ok(preview.data.warned.every((w) => typeof w.summary === 'string' && w.summary));
+    assert.equal(fake.comments.length, 0);
+    const sent = await callResolver(d, { issueKey: 'PLAT-1', slipDays: 10, note: '  Vendor delay  ' });
+    assert.equal(sent.data.warned.length, preview.data.warned.length);
+    assert.equal(fake.comments.length, preview.data.warned.length);
+    assert.match(texts(fake, sent.data.warned[0].key)[0], /Note from You: Vendor delay/);
+  });
+
+  test('takes the issue from the panel context, and cuts a long note', async () => {
+    const { fake, client, store } = await setup();
+    const r = await callResolver(deps(client, store), { slipDays: 10, note: 'y'.repeat(900) }, { extension: { issue: { key: 'PLAT-1' } } });
+    assert.equal(r.ok, true);
+    const t = texts(fake, r.data.warned[0].key)[0];
+    assert.ok(t.includes('y'.repeat(500)) && !t.includes('y'.repeat(501)));
+  });
+
+  test('a blank note is left out', async () => {
+    const { fake, client, store } = await setup();
+    const r = await callResolver(deps(client, store), { issueKey: 'PLAT-1', slipDays: 10, note: '   ' });
+    assert.doesNotMatch(texts(fake, r.data.warned[0].key)[0], /Note from/);
+  });
+
+  test('a bad issue key is a kind error', async () => {
+    const { client, store } = await setup();
+    const r = await callResolver(deps(client, store), { issueKey: 'not a key', slipDays: 3 });
+    assert.equal(r.ok, false);
+    assert.equal(r.error.status, 400);
+  });
+});
+
+describe('warnAffectedTeams within the time limit', () => {
+  test('stops posting when time runs out and says who is left', async () => {
+    const { fake, client, store, settings } = await setup();
+    const dry = await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender, dryRun: true });
+    let t = 0;
+    let posts = 0;
+    const original = fake.request.bind(fake);
+    fake.request = async (method, path, body) => {
+      if (method === 'POST' && path.endsWith('/comment')) { posts += 1; t = 20000; } // each comment "takes" 20 s
+      return original(method, path, body);
+    };
+    const r = await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender, clock: () => t });
+    assert.equal(posts, 1);
+    assert.equal(r.warned.length, 1);
+    assert.equal(r.skipped.length, dry.warned.length - 1);
+    assert.ok(r.skipped.every((s) => /out of time/.test(s.reason)));
+    assert.match(r.summary, /out of time/);
+    const [entry] = await listActivity(store, 1);
+    assert.equal(entry.notified.length, 1, 'what was posted is logged');
+  });
+});

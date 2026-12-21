@@ -244,3 +244,6 @@ p { margin: 0; }
 
 /* Slip log headline: how much warning Ripple gave. */
 .r-lead-stat { margin: 0 0 var(--ds-space-200, 16px); padding: var(--ds-space-150, 12px) var(--ds-space-200, 16px); border-radius: var(--ds-border-radius-200, 8px); background: var(--ds-background-information, #e9f2ff); color: var(--ds-text, #172b4d); }
+
+/* Early-warning confirmation in the issue panel. */
+.r-warn-box { padding: var(--ds-space-150, 12px); border: 1px solid var(--ds-border-warning, #f5cd47); border-radius: var(--ds-border-radius-200, 8px); background: var(--ds-background-warning, #fff7d6); }

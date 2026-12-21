@@ -32,6 +32,9 @@ export const SCREEN_HARD_STOP_MS = 20000;
 export const TWG_MIN_MS = 3000;
 const screenDeadline = () => Date.now() + SCREEN_BUDGET_MS;
 
+/** What withTimeout gives when the time ran out (so callers can tell "slow" from "none"). */
+export const TIMED_OUT = Symbol('timed out');
+
 /** Resolve to `fallback` if `promise` takes longer than `ms`. */
 export function withTimeout(promise, ms, fallback = null) {
   if (!(ms > 0)) return Promise.resolve(fallback);
@@ -162,9 +165,11 @@ export async function whatIf({ client, settings, today = todayUtc(), issueKey, s
  * comments, their permissions), never twice for the same forecast, and at most
  * `alerts.maxCommentsPerSlip` comments.
  */
-export async function warnAffectedTeams({ client, store, settings, today = todayUtc(), issueKey, shiftDays, newDate, note, sender, dryRun = false }) {
+export async function warnAffectedTeams({ client, store, settings, today = todayUtc(), issueKey, shiftDays, newDate, note, sender, dryRun = false, clock = Date.now }) {
+  // Rovo and the panel both stop a call at about 25 seconds: stop posting by 18.
+  const stopAt = clock() + 18000;
   const key = assertIssueKey(issueKey);
-  const { graph } = await loadIssueGraph(client, key, { settings, deadline: Date.now() + ACTION_BUDGET_MS });
+  const { graph } = await loadIssueGraph(client, key, { settings, deadline: clock() + ACTION_BUDGET_MS, clock });
   const source = graph.get(key);
   if (!source) return { found: false, summary: `I can't see ${key}. It may not exist, or you may not have permission to view it.` };
   const date = newDate ? toDay(newDate) : null;
@@ -183,6 +188,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
   const failed = [];
   for (const a of targets) {
     if (warned.length >= settings.alerts.maxCommentsPerSlip) { skipped.push({ key: a.key, reason: 'limit' }); continue; }
+    if (!dryRun && clock() > stopAt) { skipped.push({ key: a.key, reason: 'out of time, ask again to warn the rest' }); continue; }
     const dedupe = `headsup:${a.key}:${key}:${a.afterFinish}`;
     if (await wasAlerted(store, dedupe)) { skipped.push({ key: a.key, reason: 'already warned' }); continue; }
     const noticeDays = noticeBefore(today, missedDate(a), settings);
@@ -196,7 +202,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
       }
       await markAlerted(store, dedupe, { sourceKey: key, by: sender?.accountId || null });
     }
-    warned.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, missedDate: missedDate(a), delayDays: a.delayDays, state: a.afterState, noticeDays });
+    warned.push({ key: a.key, summary: a.summary, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, missedDate: missedDate(a), delayDays: a.delayDays, state: a.afterState, noticeDays });
   }
   if (!dryRun && (warned.length || failed.length)) {
     await logActivity(store, {
@@ -315,11 +321,13 @@ export async function getReleaseReadiness({ client, settings, today = todayUtc()
   const left = hardStop - clock();
   const twg = requestGraph && left >= TWG_MIN_MS;
   const releaseDate = evaluateRelease({ ...ctx, forecast: fc, devArtifacts: null }, { today, settings, readiness: settings.readiness }).stats.releaseDate;
-  const [artifacts, goals] = await Promise.all([
-    twg ? withTimeout(fetchDevArtifacts(requestGraph, cloudId, doneNodes), left, null) : null,
-    twg ? withTimeout(goalsFor({ requestGraph, cloudId, graph: ctx.graph, forecast: fc, keys: ctx.versionKeys, releaseDate }), left, null) : null,
+  const [artifactsRaw, goalsRaw] = await Promise.all([
+    twg ? withTimeout(fetchDevArtifacts(requestGraph, cloudId, doneNodes), left, TIMED_OUT) : null,
+    twg ? withTimeout(goalsFor({ requestGraph, cloudId, graph: ctx.graph, forecast: fc, keys: ctx.versionKeys, releaseDate }), left, TIMED_OUT) : null,
   ]);
-  let devArtifacts = artifacts;
+  const timedOut = artifactsRaw === TIMED_OUT || goalsRaw === TIMED_OUT;
+  const goals = goalsRaw === TIMED_OUT ? null : goalsRaw;
+  let devArtifacts = artifactsRaw === TIMED_OUT ? null : artifactsRaw;
   // Nothing linked anywhere, and Jira sees no pull requests in the project: most likely no
   // development tool is connected (or graph scopes were declined). Don't flag every issue.
   if (devArtifacts && !ctx.openPrKeys && [...devArtifacts.values()].every((v) => v.total === 0)) devArtifacts = null;
@@ -332,7 +340,7 @@ export async function getReleaseReadiness({ client, settings, today = todayUtc()
   }
   const decisions = store ? await listDecisions(store, ctx.version.id, 10) : [];
   const codeTrail = devArtifacts ? Object.fromEntries([...devArtifacts.entries()].map(([k, v]) => [k, { pullRequests: v.pullRequests.length, repositories: v.repositories, total: v.total }])) : null;
-  return { ...report, today, index, decisions, codeTrail, goals, graphAvailable: Boolean(devArtifacts), graphSkipped: Boolean(requestGraph) && !twg, truncated: ctx.truncated, siteUrl: await siteUrlOf(client) };
+  return { ...report, today, index, decisions, codeTrail, goals, graphAvailable: Boolean(devArtifacts), graphSkipped: Boolean(requestGraph) && (!twg || timedOut), truncated: ctx.truncated, siteUrl: await siteUrlOf(client) };
 }
 
 /** Short verdicts for the next few releases of a project. */
