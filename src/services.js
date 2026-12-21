@@ -8,7 +8,7 @@ import { diffDownstream, diffImprovements, simulateSlip } from './core/impact.js
 import { evaluateRelease, evaluateTrain } from './core/readiness.js';
 import { describeRescueOption, issueRescue } from './core/rescue.js';
 import { buildRadar, briefIssue } from './core/radar.js';
-import { alertKey, buildNewBlockerComment, buildRecoveryComment, buildSlipComment } from './core/notify.js';
+import { alertKey, buildHeadsUpComment, buildNewBlockerComment, buildRecoveryComment, buildSlipComment } from './core/notify.js';
 import { addWorkdays, makeCalendar, toDay, todayUtc, workdaysBetween } from './core/dates.js';
 import { assertIssueKey, assertProjectKey, jqlString, mapLimit } from './jira/client.js';
 import { loadIssueGraph, loadNeighbourhood, loadProjectGraph, loadReleaseTrains, loadUpcomingVersions, loadVersionContext, loadFieldMap } from './jira/loaders.js';
@@ -154,6 +154,64 @@ export async function whatIf({ client, settings, today = todayUtc(), issueKey, s
     })),
     releasesAtRisk: result.releases.map((r) => ({ name: r.name, project: r.projectKey, releaseDate: r.releaseDate, forecast: r.afterLatest })),
   };
+}
+
+/**
+ * Rovo "warn the teams": before a slip happens, tell the other teams whose
+ * work it would make late. Runs as the person asking (their name on the
+ * comments, their permissions), never twice for the same forecast, and at most
+ * `alerts.maxCommentsPerSlip` comments.
+ */
+export async function warnAffectedTeams({ client, store, settings, today = todayUtc(), issueKey, shiftDays, newDate, note, sender, dryRun = false }) {
+  const key = assertIssueKey(issueKey);
+  const { graph } = await loadIssueGraph(client, key, { settings, deadline: Date.now() + ACTION_BUDGET_MS });
+  const source = graph.get(key);
+  if (!source) return { found: false, summary: `I can't see ${key}. It may not exist, or you may not have permission to view it.` };
+  const date = newDate ? toDay(newDate) : null;
+  if (newDate && !date) return { found: false, summary: `"${newDate}" is not a date. Use YYYY-MM-DD.` };
+  const change = date ? { newDate: date } : { shiftDays: Math.max(1, Math.min(60, Math.round(Number(shiftDays) || 5))) };
+  const how = change.newDate ? `finish on ${change.newDate}` : `slip ${change.shiftDays} working day${change.shiftDays === 1 ? '' : 's'}`;
+  const result = simulateSlip(graph, key, change, forecastOptions(settings, today));
+  const targets = result.affected.filter((a) => !a.isSource && a.afterState === 'late' && isOtherTeam(source, graph.get(a.key), settings));
+  const quiet = result.affected.filter((a) => !a.isSource && !targets.includes(a)).map((a) => a.key);
+  if (!targets.length) {
+    return { found: true, issueKey: key, warned: [], summary: `If ${key} were to ${how}, no other team's work would go late, so there is nobody to warn.${quiet.length ? ` (${quiet.join(', ')} would move but still have room, or are in the same team.)` : ''}` };
+  }
+  const siteUrl = await siteUrlOf(client);
+  const warned = [];
+  const skipped = [];
+  const failed = [];
+  for (const a of targets) {
+    if (warned.length >= settings.alerts.maxCommentsPerSlip) { skipped.push({ key: a.key, reason: 'limit' }); continue; }
+    const dedupe = `headsup:${a.key}:${key}:${a.afterFinish}`;
+    if (await wasAlerted(store, dedupe)) { skipped.push({ key: a.key, reason: 'already warned' }); continue; }
+    const noticeDays = noticeBefore(today, a.needBy, settings);
+    const target = graph.get(a.key);
+    if (!dryRun) {
+      try {
+        await client.addComment(a.key, buildHeadsUpComment({ source: { key }, affected: { ...a, noticeDays }, how, sender, note, siteUrl, mentionAssignee: settings.alerts.mentionAssignee }));
+      } catch (e) {
+        failed.push({ key: a.key, status: e?.status || 0, reason: e?.status === 403 || e?.status === 401 ? 'You may not comment on this issue.' : 'Jira refused the comment.' });
+        continue;
+      }
+      await markAlerted(store, dedupe, { sourceKey: key, by: sender?.accountId || null });
+    }
+    warned.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, delayDays: a.delayDays, state: a.afterState, noticeDays });
+  }
+  if (!dryRun && (warned.length || failed.length)) {
+    await logActivity(store, {
+      kind: 'headsUp', trigger: 'rovo', sourceKey: key, sourceSummary: source.summary, sourceProject: source.project?.key,
+      change: change.newDate ? { kind: 'due', from: source.dueDate || null, to: change.newDate } : { kind: 'shift', days: change.shiftDays },
+      by: sender ? { accountId: sender.accountId || null, displayName: sender.displayName || null } : null,
+      notified: warned, recovered: [], failed, releases: releasesHit(graph, targets),
+    });
+  }
+  const teams = [...new Set(warned.map((w) => w.projectKey))];
+  const lines = [];
+  if (warned.length) lines.push(`${dryRun ? 'Would warn' : 'Warned'} ${warned.length} issue${warned.length === 1 ? '' : 's'} in ${teams.join(', ')} that would go late if ${key} were to ${how}: ${warned.map((w) => `${w.key} (needed by ${w.needBy || 'no date'}${w.noticeDays ? `, ${w.noticeDays} working days of notice` : ''})`).join('; ')}.`);
+  if (skipped.length) lines.push(`Skipped ${skipped.map((s) => `${s.key} (${s.reason})`).join(', ')}.`);
+  if (failed.length) lines.push(`Couldn't comment on ${failed.map((f) => f.key).join(', ')}: ${failed[0].reason}`);
+  return { found: true, issueKey: key, dryRun, warned, skipped, failed, releasesAtRisk: result.releases.map((r) => ({ name: r.name, project: r.projectKey, releaseDate: r.releaseDate, forecast: r.afterLatest })), summary: lines.join(' ') };
 }
 
 /**
@@ -442,6 +500,13 @@ function releasesHit(graph, affected) {
  * Slips get a warning; recoveries get a follow-up, but only on issues Ripple
  * warned before, so good news never arrives without bad news first.
  */
+/** Working days of warning before `needBy`, or null when there is no date or it has passed. */
+export function noticeBefore(today, needBy, settings = {}) {
+  if (!needBy || !today) return null;
+  const n = workdaysBetween(toDay(today), needBy, makeCalendar(settings));
+  return n > 0 ? n : null;
+}
+
 async function notifyDownstream({ client, store, settings, today, graph, sourceKey, baselinePatch, change, trigger }) {
   const source = graph.get(sourceKey);
   if (!source) return { notified: [], recovered: [], skipped: 'source not visible' };
@@ -475,10 +540,12 @@ async function notifyDownstream({ client, store, settings, today, graph, sourceK
     if (notified.length >= settings.alerts.maxCommentsPerSlip) break;
     const dedupe = alertKey(sourceKey, a.key, a.afterFinish);
     if (await wasAlerted(store, dedupe)) continue;
-    const body = buildSlipComment({ source: { key: sourceKey, summary: source.summary }, affected: a, change, siteUrl, mentionAssignee: settings.alerts.mentionAssignee });
+    // Warning lead time: working days from now until the date the issue is needed.
+    const noticeDays = noticeBefore(today, a.needBy, settings);
+    const body = buildSlipComment({ source: { key: sourceKey, summary: source.summary }, affected: { ...a, noticeDays }, change, siteUrl, mentionAssignee: settings.alerts.mentionAssignee });
     if (!(await comment(a.key, body))) continue;
     await markAlerted(store, dedupe, { sourceKey, delayDays: a.delayDays, afterState: a.afterState });
-    notified.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, delayDays: a.delayDays, state: a.afterState });
+    notified.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, delayDays: a.delayDays, state: a.afterState, noticeDays });
   }
   const recovered = [];
   if (settings.alerts.recoveryNotes !== false) {
@@ -654,7 +721,7 @@ export async function handleLinkCreated({ client, store, settings, today = today
   await markAlerted(store, dedupe, { blockerKey, delayDays: delay });
   await logActivity(store, {
     kind: 'newBlocker', trigger: 'link', sourceKey: blockerKey, sourceSummary: blocker.summary, sourceProject: blocker.project?.key,
-    change: { kind: 'link' }, notified: [{ key: blockedKey, projectKey: target.project?.key, afterFinish: a.finish, needBy: a.needBy, delayDays: delay, state: a.state }],
+    change: { kind: 'link' }, notified: [{ key: blockedKey, projectKey: target.project?.key, afterFinish: a.finish, needBy: a.needBy, delayDays: delay, state: a.state, noticeDays: noticeBefore(today, a.needBy, settings) }],
     recovered: [], releases: [],
   });
   return { notified: [blockedKey], others, delay };

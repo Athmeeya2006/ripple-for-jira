@@ -1,7 +1,9 @@
 // Forge adapters: the only file (with index.js) that imports Forge.
 // Everything else is plain JavaScript that tests run directly.
 
-import api, { assumeTrustedRoute } from '@forge/api';
+// Named imports only: these packages are CommonJS, and this app is an ES module,
+// so a default import would get the whole module object, not the API.
+import { asApp, asUser, assumeTrustedRoute } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { JiraClient } from './jira/client.js';
 
@@ -18,17 +20,17 @@ function requester(asWho) {
 }
 
 /** Jira as the person using the app: they only ever see what they may see. */
-export const userJira = () => new JiraClient(requester(api.asUser()));
+export const userJira = () => new JiraClient(requester(asUser()));
 
 /** Jira as the app: used by triggers, which run with no user present. */
-export const appJira = () => new JiraClient(requester(api.asApp()));
+export const appJira = () => new JiraClient(requester(asApp()));
 
 /** Teamwork Graph, as the user (the API is not available to apps acting alone). */
 export function userTeamworkGraph() {
   return async (query, variables) => {
     // The operation name is the one written in the query ("query ripple_goals(...)").
     const operationName = /query\s+(\w+)/.exec(query)?.[1] || 'ripple_query';
-    const res = await api.asUser().requestTeamworkGraph(query, variables, operationName);
+    const res = await asUser().requestTeamworkGraph(query, variables, operationName);
     return res.json();
   };
 }

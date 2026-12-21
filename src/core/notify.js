@@ -50,6 +50,9 @@ export function buildSlipComment({ source, affected, change, siteUrl, mentionAss
     para(...lead, text('Heads up: '), sourceRef, text(`, which this issue waits on${viaChain}, slipped because ${describeChange(change)}.`)),
     para(text(outcome)),
   ];
+  if (affected.noticeDays > 0 && affected.needBy) {
+    content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${affected.needBy}`), text(', while there is still time to plan around it.')));
+  }
   const ask = affected.afterState === 'late'
     ? 'You may want to agree a new date with the other team, re-plan this issue, or flag it for the release.'
     : 'No action needed yet. Ripple will tell you if it gets tighter.';
@@ -91,6 +94,31 @@ export function buildNewBlockerComment({ blocker, target, others = [], siteUrl, 
   if (others.length) content.push(para(text(`This also moves ${others.length === 1 ? '1 issue that waits' : `${others.length} issues that wait`} on ${target.key}: ${others.slice(0, 6).join(', ')}${others.length > 6 ? ' and more' : ''}.`)));
   content.push(para(text('You may want to agree a date with the other team now, while there is still time to plan around it.', [{ type: 'em' }])));
   content.push(para(text('Sent by Ripple', [{ type: 'em' }])));
+  return { version: 1, type: 'doc', content };
+}
+
+/**
+ * A heads-up someone sends through Rovo before a slip happens: "PLAT-1 is
+ * likely to slip a week; here is what that does to your issue". The date in
+ * Jira has not moved yet, so the comment says so.
+ */
+export function buildHeadsUpComment({ source, affected, how, sender, note, siteUrl, mentionAssignee = true }) {
+  const lead = [];
+  if (mentionAssignee && affected.assignee?.accountId) lead.push(mention(affected.assignee.accountId, affected.assignee.displayName || 'owner'), text(' '));
+  const url = issueUrl(siteUrl, source.key);
+  const sourceRef = url ? inlineCard(url) : strong(source.key);
+  const from = sender?.displayName ? `${sender.displayName} expects ` : 'The team expects ';
+  const content = [
+    para(...lead, text('Early warning: '), text(from), sourceRef, text(`, which this issue waits on, to ${how}. Its date in Jira hasn't changed yet.`)),
+    para(text(affected.afterState === 'late'
+      ? `If it does, ${affected.key} can't finish before ${affected.afterFinish}${affected.needBy ? `, and it's needed by ${affected.needBy}` : ''}.`
+      : `If it does, ${affected.key} can finish ${affected.afterFinish} at the earliest, ${affected.delayDays} working day${affected.delayDays === 1 ? '' : 's'} later than now.`)),
+  ];
+  if (note) content.push(para(text(`Note from ${sender?.displayName || 'the sender'}: `, [{ type: 'em' }]), text(String(note).slice(0, 500))));
+  if (affected.noticeDays > 0 && affected.needBy) {
+    content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${affected.needBy}`), text(', before anything has moved.')));
+  }
+  content.push(para(text('Sent with Ripple from Rovo', [{ type: 'em' }]), text(' · Ripple will comment again if the date really moves.', [{ type: 'em' }])));
   return { version: 1, type: 'doc', content };
 }
 

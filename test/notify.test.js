@@ -330,3 +330,26 @@ test('alertKey: keys for one target and source share a prefix that excludes look
   assert.ok(alertKey('PLAT-1', 'APP-1', '2027-01-21').startsWith(prefix));
   assert.ok(!alertKey('PLAT-12', 'APP-1', '2027-01-21').startsWith(prefix));
 });
+
+// ---------------------------------------------------------- warning lead time
+
+test('slip comment: says how much warning the team is getting', () => {
+  const args = slipArgs();
+  const doc = buildSlipComment({ ...args, affected: { ...args.affected, needBy: '2027-01-22', noticeDays: 9 } });
+  assertValidAdf(doc);
+  assert.match(adfToText(doc), /You're hearing this 9 working days before 2027-01-22/);
+});
+
+test('slip comment: one working day of warning is singular', () => {
+  const args = slipArgs();
+  const text = adfToText(buildSlipComment({ ...args, affected: { ...args.affected, needBy: '2027-01-05', noticeDays: 1 } }));
+  assert.match(text, /1 working day before/);
+});
+
+test('slip comment: no lead-time line without a date or with no time left', () => {
+  const args = slipArgs();
+  for (const extra of [{ noticeDays: null }, { noticeDays: 0 }, { noticeDays: 4, needBy: null }]) {
+    const text = adfToText(buildSlipComment({ ...args, affected: { ...args.affected, ...extra } }));
+    assert.doesNotMatch(text, /You're hearing this/);
+  }
+});

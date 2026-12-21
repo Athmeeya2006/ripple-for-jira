@@ -204,6 +204,17 @@ export const actionDefs = {
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project the release is in, for example APP.' };
     return svc.rescueSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today });
   },
+  async warnTeams(payload, deps) {
+    const settings = await getSettings(deps.store);
+    const client = deps.userJira();
+    const me = await client.myself().catch(() => null);
+    return svc.warnAffectedTeams({
+      client, store: deps.store, settings, today: deps.today,
+      issueKey: actionInput(payload, 'issueKey') || payload?.context?.jira?.issueKey,
+      shiftDays: actionInput(payload, 'slipDays'), newDate: actionInput(payload, 'newDate'), note: actionInput(payload, 'note'),
+      sender: me ? { accountId: me.accountId, displayName: me.displayName } : null,
+    });
+  },
   async atRiskWork(payload, deps) {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;

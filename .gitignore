@@ -4,3 +4,4 @@ static/ui/preview-build/
 .forge/
 *.log
 .DS_Store
+.manifest-validate-*.yml

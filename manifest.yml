@@ -1,9 +1,17 @@
 app:
-  # Replaced by `forge register` (see the Develop section of README.md). Keep the rest as is.
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/31049123-d344-4e15-a492-fc364e452236
   runtime:
     name: nodejs22.x
     memoryMB: 512
+  # Needed for rovo:skill and rovo:mcp from 5 Jan 2027 (tag max 8 chars,
+  # description max 100, keywords max 50 together).
+  rovo:
+    tag: ripple
+    description: Forecasts cross-team Jira dependencies, slip impact and release go/no-go
+    keywords:
+      - dependencies
+      - slip-impact
+      - release
 
 permissions:
   scopes:
@@ -54,7 +62,8 @@ modules:
   jira:dashboardGadget:
     - key: ripple-dashboard-gadget
       title: Ripple cross-team risk
-      description: Issues late because of other teams' work, who is waiting on you, and whether the next release is ready.
+      description: Issues late because of other teams' work, who is waiting on you,
+        and whether the next release is ready.
       # The gadget picker wants an absolute URL here.
       thumbnail: https://raw.githubusercontent.com/Athmeeya2006/ripple-for-jira/main/static/ui/public/ripple-icon.svg
       resource: ui
@@ -74,7 +83,8 @@ modules:
   rovo:agent:
     - key: ripple-agent
       name: Ripple
-      description: Answers what a slip will break, what an issue is waiting on, and whether a Jira release is ready to ship, across teams.
+      description: Answers what a slip will break, what an issue is waiting on, and
+        whether a Jira release is ready to ship, across teams.
       icon: resource:ui;ripple-icon.svg
       prompt: resource:prompts;agent.md
       conversationStarters:
@@ -83,13 +93,15 @@ modules:
         - Is our next release ready to ship?
         - Which of our issues are at risk because of other teams?
         - How do we get our late release back on time?
-      followUpPrompt: Suggest one short follow-up question about schedule risk or release readiness, based on the last answer.
+      followUpPrompt: Suggest one short follow-up question about schedule risk or
+        release readiness, based on the last answer.
       actions:
         - ripple-slip-impact
         - ripple-dependency-chain
         - ripple-release-readiness
         - ripple-at-risk-work
         - ripple-rescue-plan
+        - ripple-warn-teams
       skills:
         - ripple-slip-triage
   rovo:skill:
@@ -116,7 +128,9 @@ modules:
       name: Slip impact
       function: slipImpact
       actionVerb: GET
-      description: Forecasts what happens downstream if a Jira issue slips by some working days or moves to a new date. Returns the issues, teams and releases that would go late.
+      description: Forecasts what happens downstream if a Jira issue slips by some
+        working days or moves to a new date. Returns the issues, teams and
+        releases that would go late.
       inputs:
         issueKey:
           title: Issue key
@@ -137,7 +151,9 @@ modules:
       name: Dependency chain
       function: dependencyChain
       actionVerb: GET
-      description: Explains what a Jira issue is waiting on, who it blocks, its forecast finish date, the date it is needed by and the chain of blockers that sets its date.
+      description: Explains what a Jira issue is waiting on, who it blocks, its
+        forecast finish date, the date it is needed by and the chain of blockers
+        that sets its date.
       inputs:
         issueKey:
           title: Issue key
@@ -148,7 +164,9 @@ modules:
       name: Release readiness
       function: releaseReadiness
       actionVerb: GET
-      description: Runs a go/no-go check on an unreleased Jira fix version, including forecasts through cross-team dependencies, open bugs, unmerged code, late scope and owners.
+      description: Runs a go/no-go check on an unreleased Jira fix version, including
+        forecasts through cross-team dependencies, open bugs, unmerged code,
+        late scope and owners.
       inputs:
         projectKey:
           title: Project key
@@ -164,7 +182,8 @@ modules:
       name: At-risk work
       function: atRiskWork
       actionVerb: GET
-      description: Lists a project's open issues that are late or tight because of work they wait on, and the other teams waiting on this project.
+      description: Lists a project's open issues that are late or tight because of
+        work they wait on, and the other teams waiting on this project.
       inputs:
         projectKey:
           title: Project key
@@ -176,7 +195,9 @@ modules:
       name: Rescue plan
       function: rescuePlan
       actionVerb: GET
-      description: For a Jira release that is forecast to land late, lists tested ways to bring it back on time - which blocker to pull in and by how much, what to descope, or the realistic new date.
+      description: For a Jira release that is forecast to land late, lists tested ways
+        to bring it back on time - which blocker to pull in and by how much,
+        what to descope, or the realistic new date.
       inputs:
         projectKey:
           title: Project key
@@ -188,6 +209,35 @@ modules:
           type: string
           required: false
           description: The fix version name. Leave empty for the next release.
+    - key: ripple-warn-teams
+      name: Warn affected teams
+      function: warnTeams
+      # Not GET: it writes comments, so Rovo asks the person to confirm first.
+      actionVerb: CREATE
+      description: Before a Jira issue slips, posts an early-warning comment, as the
+        person asking, on each other team's issue that the slip would make late.
+        Never warns twice for the same forecast.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue that is expected to slip, for example PLAT-12.
+        slipDays:
+          title: Working days of slip
+          type: integer
+          required: false
+          description: How many working days it is expected to slip. Defaults to 5.
+        newDate:
+          title: Expected new date
+          type: string
+          required: false
+          description: The expected new finish date in YYYY-MM-DD format, instead of slipDays.
+        note:
+          title: Note
+          type: string
+          required: false
+          description: An optional short note to include, for example the reason for the slip.
 
   trigger:
     - key: ripple-issue-updated
@@ -218,6 +268,8 @@ modules:
       handler: index.atRiskWork
     - key: rescuePlan
       handler: index.rescuePlan
+    - key: warnTeams
+      handler: index.warnTeams
     - key: onLinkCreated
       handler: index.onLinkCreated
     - key: onIssueUpdated

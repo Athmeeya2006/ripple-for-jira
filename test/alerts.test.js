@@ -781,3 +781,32 @@ describe('dailySweep', () => {
     assert.equal(r.checked, 1);
   });
 });
+
+// ---------------------------------------------------------- warning lead time
+
+describe('warning lead time', () => {
+  test('noticeBefore counts working days to the date needed', () => {
+    assert.equal(svc.noticeBefore('2027-01-04', '2027-01-11'), 5);
+    assert.equal(svc.noticeBefore('2027-01-04', '2027-01-04'), null);
+    assert.equal(svc.noticeBefore('2027-01-04', '2026-12-31'), null);
+    assert.equal(svc.noticeBefore('2027-01-04', null), null);
+  });
+
+  test('noticeBefore skips holidays from settings', () => {
+    assert.equal(svc.noticeBefore('2027-01-04', '2027-01-11', { holidays: ['2027-01-06'] }), 4);
+  });
+
+  test('a real slip records the notice in the log and says it in the comment', async () => {
+    const { fake, client, store, settings } = await setup();
+    const plat1 = fake.get('PLAT-1');
+    const r = await svc.handleIssueUpdated({ client, store, settings, event: dueEvent(fake, 'PLAT-1', addWorkdays(plat1.dueDate, 10)), today: TODAY });
+    assert.ok(r.notified.length > 0);
+    const log = await listActivity(store, 5);
+    const withNotice = log[0].notified.filter((n) => n.noticeDays > 0);
+    assert.ok(withNotice.length > 0, 'at least one warned issue has a date it is needed by');
+    for (const n of withNotice) {
+      assert.equal(n.noticeDays, svc.noticeBefore(TODAY, n.needBy, settings));
+      assert.match(commentText(fake, n.key), new RegExp(`You're hearing this ${n.noticeDays} working day`));
+    }
+  });
+});
