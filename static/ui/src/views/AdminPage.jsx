@@ -62,7 +62,7 @@ function DemoData({ who }) {
     <div className="r-stack-loose" style={{ maxWidth: 720 }}>
       <div className="r-stack-tight">
         <h2 className="r-h3">Load demo data</h2>
-        <p className="r-muted">See Ripple work in two minutes. Pick three software projects (new, empty ones are best). Ripple adds a small, realistic story: a mobile release that waits on a payments API, which waits on platform work. Everything it creates is labelled <span className="r-mono">ripple-demo</span>.</p>
+        <p className="r-muted">See Ripple work in about a minute. Pick three software projects (new, empty ones are best). Ripple adds a small, realistic story: a mobile release that waits on a payments API, which waits on platform work. Everything it creates is labelled <span className="r-mono">ripple-demo</span>.</p>
       </div>
       <div className="r-stack">
         {[['PLAT', 'Platform team', 'Shared infrastructure, for example a gateway upgrade'], ['PAY', 'Payments team', 'Owns the token API'], ['APP', 'Mobile app team', 'Ships the saved-cards release']].map(([ref, label, help]) => (

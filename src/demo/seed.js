@@ -89,19 +89,31 @@ export async function seedIssues(client, state, today = todayUtc()) {
     }
     batch.forEach((spec, i) => { keys[spec.ref] = result.issues[i].key; });
   };
-  const children = specs.filter((x) => x.parent && epicsMade.has(x.parent));
-  await createBatch(specs.filter((x) => !children.includes(x)), false);
-  await createBatch(children, true);
-  return { ...state, keys, epics: [...epicsMade] };
+  // One batch, in the story's order, so the keys come out as the demo story,
+  // the docs and the judges' steps say (PLAT-1, PAY-3, APP-7 ...). Stories go
+  // into their epic afterwards: the epic doesn't exist until the batch is made.
+  await createBatch(specs, false);
+  const orphans = [];
+  for (const spec of specs.filter((x) => x.parent && epicsMade.has(x.parent))) {
+    try {
+      await client.put(`/rest/api/3/issue/${encodeURIComponent(keys[spec.ref])}`, { fields: { parent: { key: keys[spec.parent] } } });
+    } catch {
+      orphans.push(spec.ref); // the project doesn't allow it: links stand in (step 3)
+    }
+  }
+  return { ...state, keys, epics: [...epicsMade], orphans };
 }
 
 /** Step 3: link blockers, and make sure the direction came out right. */
 export async function seedLinks(client, state) {
   const made = new Set(Object.keys(state.keys));
+  // Stories that couldn't go into their epic need the epic's links themselves.
+  const orphaned = (state.orphans || []).length > 0;
   const pairs = [];
   for (const spec of DEMO_ISSUES) {
     if (!made.has(spec.ref)) continue;
-    const targets = (spec.blocks || []).every((t) => made.has(t)) ? (spec.blocks || []) : (spec.fallbackBlocks || spec.blocks || []).filter((t) => made.has(t));
+    let targets = (spec.blocks || []).every((t) => made.has(t)) ? (spec.blocks || []) : (spec.fallbackBlocks || spec.blocks || []).filter((t) => made.has(t));
+    if (orphaned && spec.fallbackBlocks) targets = [...new Set([...targets, ...spec.fallbackBlocks.filter((t) => made.has(t))])];
     for (const t of targets) pairs.push([state.keys[spec.ref], state.keys[t]]);
   }
   let swap = false;

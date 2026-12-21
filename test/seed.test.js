@@ -31,6 +31,11 @@ function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = 
       });
       return json(201, { issues: created, errors: [] });
     }
+    if (method === 'PUT' && (m = p.match(/^\/rest\/api\/3\/issue\/([\w-]+)$/))) {
+      if (rejectParent && body.fields.parent) return json(400, { errors: { parent: 'Parent not allowed' } });
+      Object.assign(issues.find((i) => i.key === m[1]).fields, body.fields);
+      return json(204, null);
+    }
     if (method === 'POST' && p === '/rest/api/3/issueLink') { links.push({ id: String(links.length + 1), blocker: body.inwardIssue.key, blocked: body.outwardIssue.key }); return json(201, null); }
     if (method === 'DELETE' && (m = p.match(/issueLink\/(\d+)$/))) { const i = links.findIndex((l) => l.id === m[1]); links.splice(i, 1); return json(204, null); }
     if (method === 'GET' && (m = p.match(/^\/rest\/api\/3\/issue\/([\w-]+)$/))) {
@@ -102,7 +107,7 @@ test('demo loader: without an Epic type, skips the epic and links the stories di
   assert.match(state.jql, /ripple-demo/);
 });
 
-test('demo loader: with an Epic type, creates the epic first and puts its stories inside it', async () => {
+test('demo loader: with an Epic type, keys follow the story order and stories go into their epic', async () => {
   const j = writableJira({ withEpic: true });
   const state = await seedAll(j);
   assert.equal(j.issues.length, DEMO_ISSUES.length);
@@ -110,20 +115,27 @@ test('demo loader: with an Epic type, creates the epic first and puts its storie
   for (const spec of DEMO_ISSUES.filter((x) => x.parent)) {
     assert.equal(j.issues.find((i) => i.key === state.keys[spec.ref]).fields.parent?.key, state.keys[spec.parent], spec.ref);
   }
-  // The epic is created before its children.
-  const order = j.issues.map((i) => i.key);
-  for (const spec of DEMO_ISSUES.filter((x) => x.parent)) assert.ok(order.indexOf(state.keys[spec.parent]) < order.indexOf(state.keys[spec.ref]));
+  // Keys come out in the story's order within each project, as the docs and screenshots use them.
+  for (const project of ['PLAT', 'PAY', 'APP']) {
+    const refs = DEMO_ISSUES.filter((x) => x.project === project).map((x) => x.ref);
+    refs.forEach((ref, i) => assert.equal(state.keys[ref], `${mapping[project]}-${i + 1}`, ref));
+  }
   assert.deepEqual(j.links.map((l) => `${l.blocker}>${l.blocked}`).sort(), expectedPairs(state.keys));
   // The epic blocks other work itself, rather than its stories doing it.
   const epicSpec = DEMO_ISSUES.find((x) => x.type === 'Epic');
   if (epicSpec) assert.ok(j.links.some((l) => l.blocked === state.keys[epicSpec.ref] || l.blocker === state.keys[epicSpec.ref]));
 });
 
-test('demo loader: a project that refuses parents still gets the stories, without the parent', async () => {
+test('demo loader: a project that refuses parents still gets the stories, linked instead', async () => {
   const j = writableJira({ withEpic: true, rejectParent: true });
   const state = await seedAll(j);
   assert.equal(j.issues.length, DEMO_ISSUES.length);
   assert.ok(j.issues.every((i) => !i.fields.parent));
+  assert.ok(state.orphans.length > 0);
+  // The work that blocks the epic also blocks the stories directly.
+  for (const spec of DEMO_ISSUES.filter((x) => x.fallbackBlocks)) {
+    for (const t of spec.fallbackBlocks) assert.ok(j.links.some((l) => l.blocker === state.keys[spec.ref] && l.blocked === state.keys[t]), `${spec.ref} blocks ${t}`);
+  }
 });
 
 test('demo loader: fixes link direction if Jira reads it the other way', async () => {
