@@ -18,7 +18,7 @@ export default function ImpactGraph({ graph, forecast, before, focusKey, sourceK
 
   return (
     <div className="r-graph" role="group" aria-label={ariaSummary}>
-      <svg width="100%" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ maxWidth: layout.width, minWidth: Math.min(layout.width, 640) }} role="img" aria-label={ariaSummary}>
+      <svg width="100%" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ maxWidth: layout.width, minWidth: Math.min(layout.width, 640) }}>
         <defs>
           <marker id="r-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" className="r-edge-head" />
@@ -47,7 +47,8 @@ export default function ImpactGraph({ graph, forecast, before, focusKey, sourceK
           const meta = fc.state === 'done'
             ? 'Done'
             : `${fc.finish ? shortDate(fc.finish, today) : '—'}${fc.needBy && fc.needBySource?.kind !== 'due' ? ` · need ${shortDate(fc.needBy, today)}` : fc.needBy ? ` · due ${shortDate(fc.needBy, today)}` : ''}`;
-          const aria = `${key}, ${node.summary}. ${STATE_LABEL[state] || state}. Forecast ${fc.finish || 'unknown'}${fc.needBy ? `, needed by ${fc.needBy}` : ''}${d > 0 ? `. Moves ${d} working days later` : ''}.`;
+          // The card's name is its own text; the full summary and dates are its description.
+          const aria = `${node.summary}. ${node.project?.name ? `${node.project.name}. ` : ''}${STATE_LABEL[state] || state}. Forecast ${fc.finish || 'unknown'}${fc.needBy ? `, needed by ${fc.needBy}` : ''}${d > 0 ? `. Moves ${d} working days later` : ''}.`;
           return (
             <g
               key={key}
@@ -55,11 +56,11 @@ export default function ImpactGraph({ graph, forecast, before, focusKey, sourceK
               className={`r-node ${state} ${isFocus ? 'focus' : ''} ${d > 0 && fc.state === 'late' ? 'changed' : ''}`}
               tabIndex={0}
               role="button"
-              aria-label={aria}
+              aria-describedby={`r-desc-${key}`}
               onClick={() => onSelect && onSelect(key)}
               onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && onSelect) { e.preventDefault(); onSelect(key); } }}
             >
-              <title>{`${key}: ${node.summary}`}</title>
+              <desc id={`r-desc-${key}`}>{aria}</desc>
               <rect className="r-node-box" width={W} height={H} rx="6" />
               <rect className="r-node-accent" width="4" height={H - 12} x="6" y="6" rx="2" />
               <text className="key" x="18" y="20">{key}</text>
