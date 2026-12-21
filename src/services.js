@@ -600,20 +600,39 @@ export async function handleIssueUpdated({ client, store, settings, today = toda
   if (!settings.alerts.enabled) return { skipped: 'alerts off' };
   const key = event?.issue?.key;
   if (!key) return { skipped: 'no issue' };
-  const changes = slipChanges(event?.changelog?.items);
-  if (!changes.length) return { skipped: 'nothing relevant changed' };
+  const all = slipChanges(event?.changelog?.items);
+  if (!all.length) return { skipped: 'nothing relevant changed' };
+  // This runs on every issue update on the site. Decide cheaply whether the
+  // change can move a date before reading the dependency graph: most status
+  // moves (To Do -> In Progress) can't; only into or out of Done can.
+  const categories = new Map();
+  const categoryOf = async (id) => {
+    if (!categories.has(id)) categories.set(id, await statusCategory(client, id));
+    return categories.get(id);
+  };
+  const changes = [];
+  for (const c of all) {
+    if (c.kind === 'due') {
+      if (c.from && c.from !== c.to) changes.push(c); // a first date is a plan, not a slip
+    } else if (c.kind === 'sprint') {
+      if (c.fromIds.length || c.toIds.length) changes.push(c);
+    } else if (c.kind === 'status') {
+      const [fromCat, toCat] = await Promise.all([categoryOf(c.fromId), categoryOf(c.toId)]);
+      if (fromCat === 'done' || toCat === 'done') changes.push({ ...c, fromCat, toCat });
+    }
+  }
+  if (!changes.length) return { skipped: 'no date change' };
   const { graph } = await loadIssueGraph(client, key, { settings, deadline: eventDeadline() });
   const node = graph.get(key);
   if (!node || !graph.dependents.get(key)?.size) return { skipped: 'nothing depends on this issue' };
   const patch = {};
   let change = null;
   for (const c of changes) {
-    if (c.kind === 'due' && (c.from || c.to) && c.from !== c.to) {
+    if (c.kind === 'due') {
       // Later, removed, or earlier: the forecast diff decides whether it is news.
-      if (!c.from) continue; // a date set for the first time is a plan, not a slip
       patch.dueDate = c.from;
       change = c;
-    } else if (c.kind === 'sprint' && (c.fromIds.length || c.toIds.length)) {
+    } else if (c.kind === 'sprint') {
       // Jira leaves fromString/toString empty for sprints: name them from
       // the sprint itself and from the issue's current sprint.
       const named = { ...c, to: c.to || (c.toIds.length ? node.sprint?.name || null : null) };
@@ -633,7 +652,7 @@ export async function handleIssueUpdated({ client, store, settings, today = toda
       }
     } else if (c.kind === 'status') {
       // Only a move out of done (reopened) or into done (finished early) changes dates.
-      const [fromCat, toCat] = await Promise.all([statusCategory(client, c.fromId), statusCategory(client, c.toId)]);
+      const { fromCat, toCat } = c;
       if (fromCat === 'done' && node.status?.category !== 'done') {
         patch.status = { name: c.from, category: 'done' };
         patch.resolutionDate = today;

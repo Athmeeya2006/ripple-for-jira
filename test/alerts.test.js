@@ -810,3 +810,35 @@ describe('warning lead time', () => {
     }
   });
 });
+
+// ------------------------------------------------- cheap on busy sites
+
+describe('issue updates that cannot move a date', () => {
+  const graphReads = (fake) => fake.requests.filter((r) => /search\/jql|bulkfetch/.test(r.path)).length;
+
+  test('To Do -> In Progress reads two statuses and nothing else', async () => {
+    const { fake, client, store, settings } = await setup();
+    const before = fake.requests.length;
+    const r = await svc.handleIssueUpdated({ client, store, settings, today: TODAY, event: statusEvent('PLAT-1', ['1', 'To Do'], ['3', 'In Progress']) });
+    assert.equal(r.skipped, 'no date change');
+    assert.equal(graphReads(fake), 0);
+    assert.ok(fake.requests.slice(before).every((q) => q.path.includes('/status/')));
+  });
+
+  test('a due date set for the first time reads nothing', async () => {
+    const { fake, client, store, settings } = await setup();
+    const before = fake.requests.length;
+    const event = { issue: { key: 'PLAT-1' }, changelog: { items: [{ field: 'duedate', fieldId: 'duedate', from: null, to: '2027-02-01' }] } };
+    const r = await svc.handleIssueUpdated({ client, store, settings, today: TODAY, event });
+    assert.equal(r.skipped, 'no date change');
+    assert.equal(fake.requests.length, before);
+  });
+
+  test('a status change into Done still re-forecasts', async () => {
+    const { fake, client, store, settings } = await setup();
+    fake.get('PLAT-1').status = { name: 'Done', category: 'done' };
+    const r = await svc.handleIssueUpdated({ client, store, settings, today: TODAY, event: statusEvent('PLAT-1', ['3', 'In Progress'], ['10001', 'Done']) });
+    assert.notEqual(r.skipped, 'no date change');
+    assert.ok(graphReads(fake) > 0);
+  });
+});
