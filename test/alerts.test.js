@@ -805,7 +805,7 @@ describe('warning lead time', () => {
     const withNotice = log[0].notified.filter((n) => n.noticeDays > 0);
     assert.ok(withNotice.length > 0, 'at least one warned issue has a date it is needed by');
     for (const n of withNotice) {
-      assert.equal(n.noticeDays, svc.noticeBefore(TODAY, n.needBy, settings));
+      assert.equal(n.noticeDays, svc.noticeBefore(TODAY, n.missedDate, settings));
       assert.match(commentText(fake, n.key), new RegExp(`You're hearing this ${n.noticeDays} working day`));
     }
   });

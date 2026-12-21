@@ -45,6 +45,10 @@ export function diffDownstream(graph, before, after, sourceKey, options = {}) {
       needBy: a.needBy,
       needBySource: a.needBySource,
       slack: a.slack,
+      // Its own promise: late can mean "past its due date" even when the
+      // work that waits on it could still absorb the delay.
+      dueDate: node.dueDate || null,
+      pastDue: Boolean(a.pushedPastDue),
       chain: criticalChain(after, key),
     });
   }

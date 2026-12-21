@@ -11,6 +11,13 @@ Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) (Apps f
 > The demo data is only a quick start. Ripple has no special cases for it: on any project it
 > reads your real "blocks" links, due dates, sprints, estimates and fix versions live.
 
+| A slip, before it happens | …and when it does |
+|---|---|
+| ![What-if slider on an issue](docs/images/01-issue-panel-what-if.png) | ![Slip log: how much warning each team got](docs/images/13-slip-log-lead-time.png) |
+| ![Impact map: the delay travelling across teams](docs/images/02-impact-map.png) | ![Release go/no-go with a tested rescue plan](docs/images/04-release-check-rescue-goals.png) |
+
+<sub>Screenshots use the demo data in a local preview of the app.</sub>
+
 Ripple is an Atlassian Forge app for Jira. It reads the dependency links your teams already
 create ("blocks" / "is blocked by"), forecasts every linked issue across projects, and:
 
@@ -227,8 +234,8 @@ test/                  node:test suites: engine, random-plan property tests, ale
 
 ```bash
 npm install
-npm test                          # 1,114 tests, a few seconds
-npm run coverage                  # the same, with a coverage report (99% of lines)
+npm test                          # 1,118 tests, a few seconds
+npm run coverage                  # the same, with a coverage report (98% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install
 npm run build                     # builds the Custom UI into static/ui/build

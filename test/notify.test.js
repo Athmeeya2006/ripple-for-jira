@@ -7,6 +7,8 @@ import {
   issueUrl,
   describeChange,
   buildSlipComment,
+  buildHeadsUpComment,
+  missedDate,
   buildRecoveryComment,
   buildNewBlockerComment,
   adfToText,
@@ -359,4 +361,35 @@ test('new-blocker comment: says how much warning the team is getting', () => {
   assert.match(adfToText(doc), /You're hearing this 14 working days before 2027-01-11, at planning time\./);
   const none = buildNewBlockerComment({ blocker: { key: 'PLAT-1', finish: '2027-01-13' }, target: { key: 'PAY-4', afterFinish: '2027-01-15', needBy: '2027-01-11', delayDays: 3, noticeDays: null }, siteUrl: null });
   assert.doesNotMatch(adfToText(none), /You're hearing this/);
+});
+
+// ------------------------------------------------- which date the issue misses
+
+test('missedDate: its own due date when the slip pushes it past that first', () => {
+  assert.equal(missedDate({ pastDue: true, dueDate: '2026-12-30', needBy: '2027-01-01' }), '2026-12-30');
+  assert.equal(missedDate({ pastDue: false, dueDate: '2026-12-30', needBy: '2027-01-01' }), '2027-01-01');
+  assert.equal(missedDate({ pastDue: true, dueDate: '2027-01-05', needBy: '2027-01-01' }), '2027-01-01');
+  assert.equal(missedDate({ pastDue: true, dueDate: '2026-12-30', needBy: null }), '2026-12-30');
+  assert.equal(missedDate({}), null);
+});
+
+test('slip comment: past its own due date reads as that, not "needed by" a later day', () => {
+  const args = slipArgs();
+  const a = { ...args.affected, afterState: 'late', afterFinish: '2027-01-01', needBy: '2027-01-01', dueDate: '2026-12-30', pastDue: true, noticeDays: 7 };
+  const t = adfToText(buildSlipComment({ ...args, affected: a }));
+  assert.match(t, /can't finish before 2027-01-01, past its own due date 2026-12-30\./);
+  assert.doesNotMatch(t, /needed by 2027-01-01\./);
+  assert.match(t, /7 working days before 2026-12-30/);
+});
+
+test('slip comment: past due with a later need says both', () => {
+  const args = slipArgs();
+  const a = { ...args.affected, afterState: 'late', afterFinish: '2027-01-12', needBy: '2027-01-11', dueDate: '2026-12-30', pastDue: true };
+  assert.match(adfToText(buildSlipComment({ ...args, affected: a })), /past its own due date 2026-12-30 \(the work waiting on it needs it by 2027-01-11\)/);
+});
+
+test('heads-up comment: past its own due date', () => {
+  const t = adfToText(buildHeadsUpComment({ source: { key: 'PLT-2' }, affected: { key: 'PAY-2', afterState: 'late', afterFinish: '2027-01-01', needBy: '2027-01-01', dueDate: '2026-12-30', pastDue: true, noticeDays: 6 }, how: 'slip 5 working days', mentionAssignee: false }));
+  assert.match(t, /PAY-2 can't finish before 2027-01-01, past its own due date 2026-12-30\./);
+  assert.match(t, /6 working days before 2026-12-30/);
 });

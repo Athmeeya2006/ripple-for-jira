@@ -8,7 +8,7 @@ import { diffDownstream, diffImprovements, simulateSlip } from './core/impact.js
 import { evaluateRelease, evaluateTrain } from './core/readiness.js';
 import { describeRescueOption, issueRescue } from './core/rescue.js';
 import { buildRadar, briefIssue } from './core/radar.js';
-import { alertKey, buildHeadsUpComment, buildNewBlockerComment, buildRecoveryComment, buildSlipComment } from './core/notify.js';
+import { alertKey, missedDate, buildHeadsUpComment, buildNewBlockerComment, buildRecoveryComment, buildSlipComment } from './core/notify.js';
 import { addWorkdays, makeCalendar, toDay, todayUtc, workdaysBetween } from './core/dates.js';
 import { assertIssueKey, assertProjectKey, jqlString, mapLimit } from './jira/client.js';
 import { loadIssueGraph, loadNeighbourhood, loadProjectGraph, loadReleaseTrains, loadUpcomingVersions, loadVersionContext, loadFieldMap } from './jira/loaders.js';
@@ -185,7 +185,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
     if (warned.length >= settings.alerts.maxCommentsPerSlip) { skipped.push({ key: a.key, reason: 'limit' }); continue; }
     const dedupe = `headsup:${a.key}:${key}:${a.afterFinish}`;
     if (await wasAlerted(store, dedupe)) { skipped.push({ key: a.key, reason: 'already warned' }); continue; }
-    const noticeDays = noticeBefore(today, a.needBy, settings);
+    const noticeDays = noticeBefore(today, missedDate(a), settings);
     const target = graph.get(a.key);
     if (!dryRun) {
       try {
@@ -196,7 +196,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
       }
       await markAlerted(store, dedupe, { sourceKey: key, by: sender?.accountId || null });
     }
-    warned.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, delayDays: a.delayDays, state: a.afterState, noticeDays });
+    warned.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, missedDate: missedDate(a), delayDays: a.delayDays, state: a.afterState, noticeDays });
   }
   if (!dryRun && (warned.length || failed.length)) {
     await logActivity(store, {
@@ -208,7 +208,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
   }
   const teams = [...new Set(warned.map((w) => w.projectKey))];
   const lines = [];
-  if (warned.length) lines.push(`${dryRun ? 'Would warn' : 'Warned'} ${warned.length} issue${warned.length === 1 ? '' : 's'} in ${teams.join(', ')} that would go late if ${key} were to ${how}: ${warned.map((w) => `${w.key} (needed by ${w.needBy || 'no date'}${w.noticeDays ? `, ${w.noticeDays} working days of notice` : ''})`).join('; ')}.`);
+  if (warned.length) lines.push(`${dryRun ? 'Would warn' : 'Warned'} ${warned.length} issue${warned.length === 1 ? '' : 's'} in ${teams.join(', ')} that would go late if ${key} were to ${how}: ${warned.map((w) => `${w.key} (would miss ${w.missedDate || 'no date'}${w.noticeDays ? `, ${w.noticeDays} working days of notice` : ''})`).join('; ')}.`);
   if (skipped.length) lines.push(`Skipped ${skipped.map((s) => `${s.key} (${s.reason})`).join(', ')}.`);
   if (failed.length) lines.push(`Couldn't comment on ${failed.map((f) => f.key).join(', ')}: ${failed[0].reason}`);
   return { found: true, issueKey: key, dryRun, warned, skipped, failed, releasesAtRisk: result.releases.map((r) => ({ name: r.name, project: r.projectKey, releaseDate: r.releaseDate, forecast: r.afterLatest })), summary: lines.join(' ') };
@@ -541,11 +541,11 @@ async function notifyDownstream({ client, store, settings, today, graph, sourceK
     const dedupe = alertKey(sourceKey, a.key, a.afterFinish);
     if (await wasAlerted(store, dedupe)) continue;
     // Warning lead time: working days from now until the date the issue is needed.
-    const noticeDays = noticeBefore(today, a.needBy, settings);
+    const noticeDays = noticeBefore(today, missedDate(a), settings);
     const body = buildSlipComment({ source: { key: sourceKey, summary: source.summary }, affected: { ...a, noticeDays }, change, siteUrl, mentionAssignee: settings.alerts.mentionAssignee });
     if (!(await comment(a.key, body))) continue;
     await markAlerted(store, dedupe, { sourceKey, delayDays: a.delayDays, afterState: a.afterState });
-    notified.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, delayDays: a.delayDays, state: a.afterState, noticeDays });
+    notified.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, missedDate: missedDate(a), delayDays: a.delayDays, state: a.afterState, noticeDays });
   }
   const recovered = [];
   if (settings.alerts.recoveryNotes !== false) {

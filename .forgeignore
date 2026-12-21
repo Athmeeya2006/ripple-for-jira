@@ -1,0 +1,7 @@
+# Not part of the app: kept out of forge deploy uploads.
+docs/
+test/
+scripts/
+static/ui/src/
+static/ui/node_modules/
+static/ui/preview-build/

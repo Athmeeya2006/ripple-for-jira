@@ -46,7 +46,7 @@ export function ReleaseCard({ v, today, onOpen }) {
               : `move the date to ${shortDate(v.quickestFix.to, today)}`}
         </p>
       )}
-      {v.counted > 0 && <span className="r-small r-subtlest">{v.passed} of {v.counted} checks pass</span>}
+      {v.counted > 0 && <span className="r-small r-subtlest" title="The list runs the quick checks. Open the release for the full check, including its code trail from the Teamwork Graph.">{v.passed} of {v.counted} quick checks pass</span>}
     </button>
   );
 }

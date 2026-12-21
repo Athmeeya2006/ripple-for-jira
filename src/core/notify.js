@@ -9,6 +9,24 @@ const inlineCard = (url) => ({ type: 'inlineCard', attrs: { url } });
 const mention = (accountId, name) => ({ type: 'mention', attrs: { id: accountId, text: `@${name}` } });
 const para = (...content) => ({ type: 'paragraph', content });
 
+/**
+ * The date an affected issue now misses: its own due date when the slip pushes
+ * it past that first, otherwise the date the work waiting on it needs it by.
+ */
+export function missedDate(a) {
+  if (a?.pastDue && a.dueDate && (!a.needBy || a.dueDate < a.needBy)) return a.dueDate;
+  return a?.needBy || null;
+}
+
+/** ", past its own due date 2026-12-30" / ", and it's needed by 2027-01-11" */
+function deadlineWords(a) {
+  if (a?.pastDue && a.dueDate && (!a.needBy || a.dueDate < a.needBy)) {
+    // Mention the later need only when the issue misses that too.
+    return `, past its own due date ${a.dueDate}${a.needBy && a.afterFinish > a.needBy ? ` (the work waiting on it needs it by ${a.needBy})` : ''}`;
+  }
+  return a?.needBy ? `, and it's needed by ${a.needBy}` : '';
+}
+
 export function issueUrl(siteUrl, key) {
   return siteUrl ? `${siteUrl.replace(/\/$/, '')}/browse/${key}` : null;
 }
@@ -44,14 +62,14 @@ export function buildSlipComment({ source, affected, change, siteUrl, mentionAss
   const between = idx > 0 ? affected.chain.slice(0, idx).reverse() : [];
   const viaChain = between.length ? ` (through ${between.join(' → ')})` : '';
   const outcome = affected.afterState === 'late'
-    ? `This puts ${affected.key} at risk: it can't finish before ${affected.afterFinish}, ${affected.needBy ? `and it's needed by ${affected.needBy}` : 'which is later than planned'}.`
+    ? `This puts ${affected.key} at risk: it can't finish before ${affected.afterFinish}${deadlineWords(affected) || ', which is later than planned'}.`
     : `${affected.key} can now finish ${affected.afterFinish} at the earliest, ${affected.delayDays} ${affected.delayDays === 1 ? 'working day' : 'working days'} later than before${affected.needBy ? `. It still has ${affected.slack} working day${affected.slack === 1 ? '' : 's'} of slack before ${affected.needBy}` : ''}.`;
   const content = [
     para(...lead, text('Heads up: '), sourceRef, text(`, which this issue waits on${viaChain}, slipped because ${describeChange(change)}.`)),
     para(text(outcome)),
   ];
-  if (affected.noticeDays > 0 && affected.needBy) {
-    content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${affected.needBy}`), text(', while there is still time to plan around it.')));
+  if (affected.noticeDays > 0 && missedDate(affected)) {
+    content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${missedDate(affected)}`), text(', while there is still time to plan around it.')));
   }
   const ask = affected.afterState === 'late'
     ? 'You may want to agree a new date with the other team, re-plan this issue, or flag it for the release.'
@@ -112,12 +130,12 @@ export function buildHeadsUpComment({ source, affected, how, sender, note, siteU
   const content = [
     para(...lead, text('Early warning: '), text(from), sourceRef, text(`, which this issue waits on, to ${how}. Its date in Jira hasn't changed yet.`)),
     para(text(affected.afterState === 'late'
-      ? `If it does, ${affected.key} can't finish before ${affected.afterFinish}${affected.needBy ? `, and it's needed by ${affected.needBy}` : ''}.`
+      ? `If it does, ${affected.key} can't finish before ${affected.afterFinish}${deadlineWords(affected)}.`
       : `If it does, ${affected.key} can finish ${affected.afterFinish} at the earliest, ${affected.delayDays} working day${affected.delayDays === 1 ? '' : 's'} later than now.`)),
   ];
   if (note) content.push(para(text(`Note from ${sender?.displayName || 'the sender'}: `, [{ type: 'em' }]), text(String(note).slice(0, 500))));
-  if (affected.noticeDays > 0 && affected.needBy) {
-    content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${affected.needBy}`), text(', before anything has moved.')));
+  if (affected.noticeDays > 0 && missedDate(affected)) {
+    content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${missedDate(affected)}`), text(', before anything has moved.')));
   }
   content.push(para(text('Sent with Ripple from Rovo', [{ type: 'em' }]), text(' · Ripple will comment again if the date really moves.', [{ type: 'em' }])));
   return { version: 1, type: 'doc', content };
