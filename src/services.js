@@ -713,7 +713,7 @@ export async function handleLinkCreated({ client, store, settings, today = today
   const bf = after.get(blockerKey);
   await client.addComment(blockedKey, buildNewBlockerComment({
     blocker: { key: blockerKey, finish: bf.finish, unplanned: bf.unplanned },
-    target: { key: blockedKey, assignee: target.assignee, afterFinish: a.finish, needBy: a.needBy, delayDays: delay },
+    target: { key: blockedKey, assignee: target.assignee, afterFinish: a.finish, needBy: a.needBy, delayDays: delay, noticeDays: noticeBefore(today, a.needBy, settings) },
     others,
     siteUrl,
     mentionAssignee: settings.alerts.mentionAssignee,

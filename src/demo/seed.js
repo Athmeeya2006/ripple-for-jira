@@ -45,18 +45,15 @@ export async function seedVersions(client, mapping, today = todayUtc()) {
 
 /** Step 2: create the issues: parents (epics) first, then the work inside them. */
 export async function seedIssues(client, state, today = todayUtc()) {
-  const me = await client.myself();
-  const typesByProject = {};
-  for (const ref of Object.keys(state.projects)) {
-    const data = await client.issueTypes(state.projects[ref].key);
-    typesByProject[ref] = data.issueTypes || data.values || [];
-  }
-  let priorities = [];
-  try {
-    priorities = (await client.priorities()).map((p) => p.name);
-  } catch {
-    priorities = [];
-  }
+  // Read what's needed side by side: this step runs as one call, and Forge
+  // stops a call at about 25 seconds.
+  const refs = Object.keys(state.projects);
+  const [me, types, priorities] = await Promise.all([
+    client.myself(),
+    Promise.all(refs.map((ref) => client.issueTypes(state.projects[ref].key))),
+    client.priorities().then((list) => list.map((p) => p.name), () => []),
+  ]);
+  const typesByProject = Object.fromEntries(refs.map((ref, i) => [ref, types[i].issueTypes || types[i].values || []]));
   const hasType = (spec) => typesByProject[spec.project].some((t) => !t.subtask && t.name.toLowerCase() === spec.type.toLowerCase());
   // Epics only if the project has an Epic type; otherwise the story falls back to direct links.
   const specs = DEMO_ISSUES.filter((spec) => spec.type !== 'Epic' || hasType(spec));

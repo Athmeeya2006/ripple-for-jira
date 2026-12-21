@@ -353,3 +353,10 @@ test('slip comment: no lead-time line without a date or with no time left', () =
     assert.doesNotMatch(text, /You're hearing this/);
   }
 });
+
+test('new-blocker comment: says how much warning the team is getting', () => {
+  const doc = buildNewBlockerComment({ blocker: { key: 'PLAT-1', finish: '2027-01-13' }, target: { key: 'PAY-4', afterFinish: '2027-01-15', needBy: '2027-01-11', delayDays: 3, noticeDays: 14 }, siteUrl: null, mentionAssignee: false });
+  assert.match(adfToText(doc), /You're hearing this 14 working days before 2027-01-11, at planning time\./);
+  const none = buildNewBlockerComment({ blocker: { key: 'PLAT-1', finish: '2027-01-13' }, target: { key: 'PAY-4', afterFinish: '2027-01-15', needBy: '2027-01-11', delayDays: 3, noticeDays: null }, siteUrl: null });
+  assert.doesNotMatch(adfToText(none), /You're hearing this/);
+});

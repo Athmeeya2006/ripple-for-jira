@@ -15,7 +15,10 @@ Ripple is an Atlassian Forge app for Jira. It reads the dependency links your te
 create ("blocks" / "is blocked by"), forecasts every linked issue across projects, and:
 
 - shows on each issue what it waits on, who waits on it, and what a slip would break;
-- comments on the *waiting* team's issues the moment a blocker slips (and only then);
+- comments on the *waiting* team's issues the moment a blocker slips (and only then), saying
+  how many working days of warning they are getting;
+- lets anyone warn the affected teams from Rovo *before* a slip happens ("PLAT-1 will slip a
+  week, warn the teams it hits");
 - runs a go/no-go check on any release, including what it waits on in other teams;
 - when a release is going to be late, works out the cheapest way to get it back on time;
 - names the company goals (Atlassian Goals, through the Teamwork Graph) a slip or a late
@@ -117,12 +120,16 @@ issues are late because of other teams' work (and what holds each one up), how m
 other teams are waiting on, and the verdict on its next release.
 
 ### 7. Rovo agent, skill and MCP tools
-- **Ripple agent** with five actions: slip impact, dependency chain, release readiness,
-  rescue plan, at-risk work.
+- **Ripple agent** with six actions: slip impact, dependency chain, release readiness,
+  rescue plan, at-risk work, and **warn affected teams**. The last one acts: told "PLAT-1 will
+  slip a week, warn the teams", it posts an early warning, in your name, on each other team's
+  issue the slip would make late. Rovo asks you to confirm first, and it never posts twice for
+  the same forecast.
 - **Slip triage skill**: a reusable procedure that analyses a slip, finds the cheapest fix, and
   drafts a note to the affected teams.
-- **MCP**: the same five actions are exposed as MCP tools (`rovo:mcp`), so any MCP client can
-  ask Ripple questions about the user's Jira, with the user's own permissions.
+- **MCP**: the five read-only actions are exposed as MCP tools (`rovo:mcp`), so any MCP client
+  can ask Ripple questions about the user's Jira, with the user's own permissions. The one that
+  writes stays in Rovo, where a person confirms it.
 
 ---
 
@@ -173,8 +180,8 @@ Jira events + daily schedule ──► triggers ──────────�
 | `jira:globalPage` | Release trains, recent decisions |
 | `jira:adminPage` | Settings and "Load demo data" |
 | `jira:dashboardGadget` | Cross-team risk for one project, on any dashboard |
-| `rovo:agent`, `action`, `rovo:skill` | Ripple agent, five actions, slip triage skill |
-| `rovo:mcp` | The five actions as MCP tools |
+| `rovo:agent`, `action`, `rovo:skill` | Ripple agent, six actions (one that acts), slip triage skill |
+| `rovo:mcp` | The five read-only actions as MCP tools |
 | `trigger` (`avi:jira:updated:issue`) | Slip alerts and back-on-track notes |
 | `trigger` (`avi:jira:created:issuelink`) | Warnings about new blockers that can't finish in time |
 | `scheduledTrigger` (daily) | Due dates that quietly passed |
@@ -220,7 +227,7 @@ test/                  node:test suites: engine, random-plan property tests, ale
 
 ```bash
 npm install
-npm test                          # 1,090 tests, a few seconds
+npm test                          # 1,114 tests, a few seconds
 npm run coverage                  # the same, with a coverage report (99% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install
