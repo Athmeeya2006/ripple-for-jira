@@ -162,7 +162,7 @@ export async function whatIf({ client, settings, today = todayUtc(), issueKey, s
 /**
  * Rovo "warn the teams": before a slip happens, tell the other teams whose
  * work it would make late. Runs as the person asking (their name on the
- * comments, their permissions), never twice for the same forecast, and at most
+ * comments, their permissions), at most once a day per pair of issues, and at most
  * `alerts.maxCommentsPerSlip` comments.
  */
 export async function warnAffectedTeams({ client, store, settings, today = todayUtc(), issueKey, shiftDays, newDate, note, sender, dryRun = false, clock = Date.now }) {
@@ -765,6 +765,8 @@ export async function dailySweep({ client, store, settings, today = todayUtc(), 
   if (!settings.alerts.enabled || !settings.alerts.dailySweep) return { skipped: 'sweep off' };
   // The scheduled function may run 10 minutes; stop starting new issues at 8.
   const stopAt = clock() + budgetMs;
+  // Only the last working day: an overdue issue's forecast moves each day, so a
+  // wider window would warn the same teams again on each of those days.
   const since = addWorkdays(today, -1, makeCalendar(settings));
   const fieldMap = await loadFieldMap(client);
   const raw = await client.search(`duedate < ${today} AND duedate >= ${since} AND statusCategory != Done ORDER BY duedate ASC`, { fields: ['summary', 'duedate', 'issuelinks', 'parent'], max: 50 });

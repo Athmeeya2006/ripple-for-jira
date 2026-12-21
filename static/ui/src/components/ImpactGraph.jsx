@@ -65,7 +65,7 @@ export default function ImpactGraph({ graph, forecast, before, focusKey, sourceK
               <rect className="r-node-accent" width="4" height={H - 12} x="6" y="6" rx="2" />
               <text className="key" x="18" y="20">{key}</text>
               <text className="meta" x={W - 10} y="20" textAnchor="end">{node.project?.name ? truncate(node.project.name, 14) : ''}</text>
-              <text x="18" y="38">{truncate(node.summary, 24)}</text>
+              <text x="18" y="38">{truncate(node.summary, 24)}<title>{node.summary}</title></text>
               <text className={`meta ${state === 'late' ? 'late' : ''}`} x="18" y="56">{meta}</text>
               {d > 0 && <text className="delta" x={W - 10} y="56" textAnchor="end">{`+${d}d`}</text>}
             </g>

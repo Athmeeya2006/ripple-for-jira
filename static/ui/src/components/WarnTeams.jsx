@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Button from '@atlaskit/button/new';
 import TextArea from '@atlaskit/textarea';
 import SectionMessage from '@atlaskit/section-message';
@@ -9,28 +9,39 @@ import { plural, shortDate, workdays } from '../format';
 /**
  * "Warn the teams this would hit": the early warning from the what-if slider.
  * First a preview (nothing is posted), then the person confirms. Comments go
- * out in their name, with their Jira permissions, once per forecast.
+ * out in their name, with their Jira permissions, at most once a day per issue.
  */
 export default function WarnTeams({ issueKey, slip, today, siteUrl }) {
   const [state, setState] = useState({ step: 'idle' });
   const [note, setNote] = useState('');
-  useEffect(() => setState({ step: 'idle' }), [slip, issueKey]);
+  // Each request is tagged; an answer that arrives after the slider moved is dropped,
+  // so the list a person confirms is always the one that gets posted.
+  const request = useRef(0);
+  useEffect(() => {
+    request.current += 1;
+    setState({ step: 'idle' });
+  }, [slip, issueKey]);
 
   const preview = async () => {
+    const id = (request.current += 1);
+    const asked = slip;
     setState({ step: 'loading' });
     try {
-      const r = await call('warnTeams', { issueKey, slipDays: slip, dryRun: true });
-      setState({ step: r.warned?.length ? 'confirm' : 'none', r });
+      const r = await call('warnTeams', { issueKey, slipDays: asked, dryRun: true });
+      if (id === request.current) setState({ step: r.warned?.length ? 'confirm' : 'none', r, slip: asked });
     } catch (error) {
-      setState({ step: 'error', error });
+      if (id === request.current) setState({ step: 'error', error });
     }
   };
   const send = async () => {
+    const id = request.current;
+    const asked = state.slip;
     setState((s) => ({ ...s, step: 'sending' }));
     try {
-      setState({ step: 'done', r: await call('warnTeams', { issueKey, slipDays: slip, note }) });
+      const r = await call('warnTeams', { issueKey, slipDays: asked, note });
+      if (id === request.current) setState({ step: 'done', r });
     } catch (error) {
-      setState({ step: 'error', error });
+      if (id === request.current) setState({ step: 'error', error });
     }
   };
 
