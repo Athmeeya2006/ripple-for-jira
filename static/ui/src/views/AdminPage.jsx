@@ -286,7 +286,8 @@ function Settings({ who }) {
 function HowItWorks() {
   return (
     <div className="r-stack" style={{ maxWidth: 720 }}>
-      <h2 className="r-h3">How Ripple works</h2>
+      <details className="r-disclosure">
+        <summary><h2 className="r-h3" style={{ display: 'inline' }}>How Ripple works</h2> <span className="r-small r-subtlest">(what it reads, how it forecasts, when it comments)</span></summary>
       <ol className="r-stack-tight" style={{ paddingLeft: 20, margin: 0 }}>
         <li><strong>Dependencies</strong> come from Jira links such as <em>blocks</em> and <em>is blocked by</em>, across any projects you can see.</li>
         <li><strong>Forecast:</strong> each open issue finishes on its due date or sprint end, or later if something it waits on finishes too late to leave room for its own work.</li>
@@ -294,12 +295,14 @@ function HowItWorks() {
         <li><strong>Buffer</strong> is the working days between the two. Less than zero is late.</li>
         <li><strong>Epics:</strong> an epic finishes when its open stories do, and a blocker on an epic holds up the stories inside it.</li>
         <li><strong>Slip alerts:</strong> when a due date moves, a sprint changes, an issue is reopened, a new blocker is linked, or a due date quietly passes, Ripple works out whose issues go late and comments on them once. When the work is back on track, it says so.</li>
+        <li><strong>Early warnings:</strong> before a slip happens, anyone can warn the teams it would hit, from the slider on an issue or by asking Rovo. They see who first, and Ripple posts once per day per issue.</li>
         <li><strong>Rescue plan:</strong> for a late release, Ripple tries the options on the forecast (pull a blocker in, move work out, move the date) and shows the ones that work.</li>
-        <li><strong>Release check:</strong> eleven go/no-go checks on a fix version, with the issues behind every answer, and a recorded decision.</li>
+        <li><strong>Release check:</strong> up to eleven go/no-go checks on a fix version, with the issues behind every answer, and a recorded decision.</li>
         <li><strong>Company goals:</strong> when work is linked to a goal in Atlassian Goals, Ripple says which goals a slip or a late release puts at risk (from the Teamwork Graph).</li>
         <li><strong>Dashboards:</strong> add the <em>Ripple cross-team risk</em> gadget to any Jira dashboard to watch one project.</li>
         <li><strong>Ask Rovo:</strong> the Ripple agent answers "what if PLAT-1 slips a week?" and "can we ship Checkout 3.0?". The same tools are available to MCP clients when an admin turns them on.</li>
       </ol>
+      </details>
       <p className="r-small r-muted">Ripple reads Jira live, as you. It stores only its settings, the decisions you record and which alerts it has sent. No data leaves Atlassian.</p>
     </div>
   );

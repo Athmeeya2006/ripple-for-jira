@@ -220,7 +220,7 @@ export default function IssueContextView({ context }) {
       {downstream.length > 0 && fc.state !== 'done' && (
         <section className="r-whatif r-stack" aria-label="What if this slips">
           <SlipSlider value={slip} onChange={setSlip} issueKey={issueKey} />
-          {slip > 0 && <SlipResult result={result} today={today} limit={4} siteUrl={data.siteUrl} />}
+          {slip > 0 && <SlipResult result={result} today={today} limit={4} siteUrl={data.siteUrl} onMore={openMap} />}
           {slip > 0 && result?.affected.some((a) => !a.isSource && a.afterState === 'late') && (
             <WarnTeams issueKey={issueKey} slip={slip} today={today} siteUrl={data.siteUrl} />
           )}

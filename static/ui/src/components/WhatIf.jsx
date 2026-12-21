@@ -1,5 +1,6 @@
 import React from 'react';
 import Range from '@atlaskit/range';
+import Button from '@atlaskit/button/new';
 import { workdays, shortDate, listWords, plural } from '../format';
 import { IssueRef } from './ui';
 import { useGoals } from '../hooks';
@@ -32,7 +33,7 @@ export function SlipSlider({ value, onChange, max = 20, issueKey }) {
 }
 
 /** One plain sentence about what the slip does, then the issues it moves. */
-export function SlipResult({ result, today, limit = 6, siteUrl }) {
+export function SlipResult({ result, today, limit = 6, siteUrl, onMore }) {
   const others = result ? result.affected.filter((a) => !a.isSource) : [];
   const late = others.filter((a) => a.afterState === 'late');
   const goals = useGoals(late.map((a) => a.key));
@@ -66,7 +67,9 @@ export function SlipResult({ result, today, limit = 6, siteUrl }) {
           </li>
         ))}
       </ul>
-      {others.length > limit && <p className="r-small r-subtlest">and {plural(others.length - limit, 'more issue')}</p>}
+      {others.length > limit && (onMore
+        ? <div><Button appearance="subtle" spacing="compact" onClick={onMore}>and {plural(others.length - limit, 'more issue')}: open the impact map</Button></div>
+        : <p className="r-small r-subtlest">and {plural(others.length - limit, 'more issue')}</p>)}
     </div>
   );
 }
