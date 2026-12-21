@@ -4,9 +4,10 @@
 
 Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) (Apps for Software Teams).
 
-> **Try it in five minutes.** Install Ripple on a Jira site, create three Scrum projects with
-> the keys `PLAT`, `PAY` and `APP`, open **Jira settings > Apps > Ripple** and press
-> **Load demo data**. Then open `PLAT-1` and drag the "What if it slips?" slider.
+> **Try it in five minutes.** Install Ripple on a Jira site, create three empty software
+> projects (for example `PLAT`, `PAY` and `APP`), open **Jira settings > Apps > Ripple**, pick
+> them and press **Load demo data**. Then open the first Platform issue (`PLAT-1`) and drag the
+> "What if it slips?" slider.
 >
 > The demo data is only a quick start. Ripple has no special cases for it: on any project it
 > reads your real "blocks" links, due dates, sprints, estimates and fix versions live.
@@ -248,7 +249,13 @@ npx vite build --mode preview     # a browser preview that runs the real backend
                                   # through any static server, e.g. ?surface=project&project=APP)
 ```
 
-Deploy with the Forge CLI: `forge register`, `forge deploy`, `forge install`.
+Deploy with the Forge CLI: `forge register` (gives your copy its own app id), `forge deploy`,
+`forge install`. If `forge deploy` times out on a slow connection, run it again with `--verbose`.
+
+**MCP:** once a site admin turns on the app's tools (admin.atlassian.com > Apps > Sites > your
+site > Connected apps > Ripple for Jira), MCP clients connect to
+`https://mcp.atlassian.com/forge/31049123-d344-4e15-a492-fc364e452236` and sign in as
+themselves. The five read-only actions appear as tools.
 
 ## Privacy
 
