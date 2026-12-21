@@ -7,6 +7,7 @@ import { useResolver } from '../hooks';
 import { Empty, ErrorState, Skeleton, DecisionLozenge, openIssue } from '../components/ui';
 import { describeChange } from '@core/notify.js';
 import { timeAgo, plural, listWords, shortDate, humanize } from '../format';
+import { maxNotice, warningLead } from '../feed';
 
 function KeyLinks({ items }) {
   return items.map((n, i) => (
@@ -36,17 +37,6 @@ function headlineOf(a) {
 export function activityMatches(a, projectKey) {
   if (!projectKey) return true;
   return a.sourceProject === projectKey || (a.notified || []).some((n) => n.projectKey === projectKey) || (a.recovered || []).some((n) => n.projectKey === projectKey);
-}
-
-const maxNotice = (list) => Math.max(0, ...list.map((n) => n.noticeDays || 0));
-
-/** The headline: how much warning Ripple gave, across the slips shown. */
-export function warningLead(items) {
-  const warned = items.filter((a) => (a.kind || 'slip') !== 'recovery' && (a.notified || []).length);
-  const days = warned.flatMap((a) => a.notified.map((n) => n.noticeDays)).filter((d) => Number.isFinite(d) && d > 0);
-  if (!days.length) return null;
-  const teams = new Set(warned.flatMap((a) => a.notified.map((n) => n.projectKey).filter(Boolean)));
-  return { slips: warned.length, teams: Math.max(1, teams.size), avgDays: Math.round(days.reduce((x, y) => x + y, 0) / days.length) };
 }
 
 export function ActivityFeed({ projectKey, limit = 30, compact = false }) {

@@ -137,3 +137,28 @@ test('layout: an issue with no links draws alone', () => {
   assert.equal(layout.nodes.length, 1);
   assert.equal(layout.edges.length, 0);
 });
+
+// ------------------------------------------------------------- slip log headline
+import { maxNotice, warningLead } from '../static/ui/src/feed.js';
+
+test('warningLead: averages the notice across warned issues, counts slips and teams', () => {
+  const items = [
+    { kind: 'slip', notified: [{ projectKey: 'PAY', noticeDays: 9 }, { projectKey: 'APP', noticeDays: 15 }] },
+    { kind: 'headsUp', notified: [{ projectKey: 'APP', noticeDays: 12 }] },
+    { kind: 'recovery', notified: [], recovered: [{ projectKey: 'APP' }] },
+  ];
+  assert.deepEqual(warningLead(items), { slips: 2, teams: 2, avgDays: 12 });
+});
+
+test('warningLead: nothing to say without a dated warning', () => {
+  assert.equal(warningLead([]), null);
+  assert.equal(warningLead(undefined), null);
+  assert.equal(warningLead([{ kind: 'slip', notified: [{ projectKey: 'PAY', noticeDays: null }] }]), null);
+  assert.equal(warningLead([{ kind: 'recovery', notified: [{ projectKey: 'PAY', noticeDays: 4 }] }]), null);
+});
+
+test('maxNotice: the most notice in a list, 0 when none', () => {
+  assert.equal(maxNotice([{ noticeDays: 3 }, { noticeDays: 18 }, {}]), 18);
+  assert.equal(maxNotice([]), 0);
+  assert.equal(maxNotice(undefined), 0);
+});
