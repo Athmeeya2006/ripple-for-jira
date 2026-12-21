@@ -201,6 +201,10 @@ in the screen.
 Teamwork Graph is queried with the curated `jiraWorkItemDevelopmentArtifacts` and
 `jiraWorkItemGoals` queries.
 
+**Accessible:** every screen passes an automated WCAG 2.1 AA audit (axe-core) with no
+violations. The impact map works from the keyboard and tells screen readers each issue's state
+and dates.
+
 **Built for real sites:** reads that Jira answers with 429 or 503 are retried after the
 `Retry-After` time (with jittered back-off and a time cap); writes are never retried, so a
 comment is never posted twice. Searches on big sites stop widening in time to answer within
