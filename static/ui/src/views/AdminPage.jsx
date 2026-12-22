@@ -177,26 +177,36 @@ function Holidays({ value, onChange, disabled }) {
   );
 }
 
-function Settings({ who }) {
+// Limits the server enforces, checked here too so nothing is silently changed.
+const LIMITS = { defaultEstimateDays: [1, 30], tightThresholdDays: [0, 10] };
+
+function Settings({ who, draft, setDraft, savedCopy, setSavedCopy }) {
   const { loading, data, error, reload } = useResolver('getSettings', {}, 'settings');
-  const [draft, setDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
-  useEffect(() => { if (data) setDraft(data); }, [data]);
+  // The draft lives in the page, so switching tabs doesn't throw edits away.
+  useEffect(() => { if (data && !draft) { setDraft(data); setSavedCopy(data); } }, [data]);
 
   if (loading && !draft) return <Skeleton lines={6} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!draft) return null;
   const set = (patch) => { setSaved(false); setDraft((d) => ({ ...d, ...patch })); };
   const setAlerts = (patch) => set({ alerts: { ...draft.alerts, ...patch } });
-  const toggleDay = (n) => set({ workdays: draft.workdays.includes(n) ? draft.workdays.filter((d) => d !== n) : [...draft.workdays, n].sort() });
+  const toggleDay = (n) => {
+    if (draft.workdays.includes(n) && draft.workdays.length === 1) return; // a week needs a working day
+    set({ workdays: draft.workdays.includes(n) ? draft.workdays.filter((d) => d !== n) : [...draft.workdays, n].sort() });
+  };
   const disabled = !who?.isAdmin;
+  const invalid = Object.entries(LIMITS).filter(([k, [lo, hi]]) => !(Number.isInteger(Number(draft[k])) && Number(draft[k]) >= lo && Number(draft[k]) <= hi) || draft[k] === '');
+  const dirty = savedCopy && JSON.stringify(draft) !== JSON.stringify(savedCopy);
   const save = async () => {
     setSaving(true);
     setSaveError(null);
     try {
-      setDraft(await call('saveSettings', { settings: draft }));
+      const clean = await call('saveSettings', { settings: draft });
+      setDraft(clean);
+      setSavedCopy(clean);
       setSaved(true);
     } catch (e) {
       setSaveError(e);
@@ -214,20 +224,20 @@ function Settings({ who }) {
         <div className="r-field">
           <span className="r-label" id="wd-label">Working days</span>
           <div className="r-daypick" role="group" aria-labelledby="wd-label">
-            {DAYS.map(([label, n]) => <button key={n} type="button" aria-pressed={draft.workdays.includes(n)} onClick={() => toggleDay(n)} disabled={disabled}>{label}</button>)}
+            {DAYS.map(([label, n]) => <button key={n} type="button" aria-pressed={draft.workdays.includes(n)} onClick={() => toggleDay(n)} disabled={disabled || (draft.workdays.length === 1 && draft.workdays.includes(n))} title={draft.workdays.length === 1 && draft.workdays.includes(n) ? 'At least one working day' : undefined}>{label}</button>)}
           </div>
           <span className="r-help">Ripple counts slips and buffers in working days.</span>
         </div>
         <div className="r-row r-wrap" style={{ gap: 24, alignItems: 'flex-start' }}>
           <div className="r-field" style={{ width: 220 }}>
             <label className="r-label" htmlFor="est">Default effort (working days)</label>
-            <Textfield id="est" type="number" min={1} max={30} value={draft.defaultEstimateDays} onChange={(e) => set({ defaultEstimateDays: Number(e.target.value) })} isDisabled={disabled} />
-            <span className="r-help">Used when an issue has no estimate or story points.</span>
+            <Textfield id="est" type="number" min={1} max={30} value={draft.defaultEstimateDays} onChange={(e) => set({ defaultEstimateDays: e.target.value === '' ? '' : Number(e.target.value) })} isDisabled={disabled} isInvalid={invalid.some(([k]) => k === 'defaultEstimateDays')} />
+            <span className={invalid.some(([k]) => k === 'defaultEstimateDays') ? 'r-help r-danger' : 'r-help'}>{invalid.some(([k]) => k === 'defaultEstimateDays') ? 'A whole number from 1 to 30.' : 'Used when an issue has no estimate or story points.'}</span>
           </div>
           <div className="r-field" style={{ width: 220 }}>
             <label className="r-label" htmlFor="tight">Tight when buffer is at most</label>
-            <Textfield id="tight" type="number" min={0} max={10} value={draft.tightThresholdDays} onChange={(e) => set({ tightThresholdDays: Number(e.target.value) })} isDisabled={disabled} elemAfterInput={<span className="r-small r-subtlest" style={{ paddingRight: 8 }}>days</span>} />
-            <span className="r-help">Issues with this many working days of buffer, or fewer, show as Tight.</span>
+            <Textfield id="tight" type="number" min={0} max={10} value={draft.tightThresholdDays} onChange={(e) => set({ tightThresholdDays: e.target.value === '' ? '' : Number(e.target.value) })} isDisabled={disabled} isInvalid={invalid.some(([k]) => k === 'tightThresholdDays')} elemAfterInput={<span className="r-small r-subtlest" style={{ paddingRight: 8 }}>days</span>} />
+            <span className={invalid.some(([k]) => k === 'tightThresholdDays') ? 'r-help r-danger' : 'r-help'}>{invalid.some(([k]) => k === 'tightThresholdDays') ? 'A whole number from 0 to 10.' : 'Issues with this many working days of buffer, or fewer, show as Tight.'}</span>
           </div>
         </div>
         <Holidays value={draft.holidays} onChange={(holidays) => set({ holidays })} disabled={disabled} />
@@ -278,8 +288,9 @@ function Settings({ who }) {
 
       {saveError && <SectionMessage appearance="error" title="We couldn't save"><p>{saveError.message}</p></SectionMessage>}
       <div className="r-row">
-        <Button appearance="primary" onClick={save} isLoading={saving} isDisabled={disabled}>Save settings</Button>
-        {saved && <span className="r-small r-success" role="status">Saved</span>}
+        <Button appearance="primary" onClick={save} isLoading={saving} isDisabled={disabled || invalid.length > 0}>Save settings</Button>
+        {saved && !dirty && <span className="r-small r-success" role="status">Saved</span>}
+        {dirty && !disabled && <span className="r-small r-warning" role="status">Unsaved changes</span>}
       </div>
     </div>
   );
@@ -312,6 +323,8 @@ function HowItWorks() {
 
 export default function AdminPage() {
   const { data: who, loading, error, reload } = useResolver('whoami', {}, 'whoami');
+  const [settingsDraft, setSettingsDraft] = useState(null);
+  const [settingsSaved, setSettingsSaved] = useState(null);
   if (loading || error) {
     return (
       <div className="r-page">
@@ -329,7 +342,7 @@ export default function AdminPage() {
           <Tab>Settings</Tab>
         </TabList>
         <TabPanel><div style={{ paddingTop: 24, width: '100%' }} className="r-stack-loose"><DemoData who={who} /><hr className="r-divider" /><HowItWorks /></div></TabPanel>
-        <TabPanel><div style={{ paddingTop: 24, width: '100%' }}><Settings who={who} /></div></TabPanel>
+        <TabPanel><div style={{ paddingTop: 24, width: '100%' }}><Settings who={who} draft={settingsDraft} setDraft={setSettingsDraft} savedCopy={settingsSaved} setSavedCopy={setSettingsSaved} /></div></TabPanel>
       </Tabs>
     </div>
   );

@@ -112,3 +112,27 @@ test('a sprint change in one project is not named in another project\'s comment'
   const texts = fake.comments.filter((c) => !c.issueKey.startsWith('PLAT-')).map((c) => adfToText(c.body));
   for (const t of texts) assert.doesNotMatch(t, /Platform (old|secret) sprint/);
 });
+
+// ------------------------------------------------------ the person's own "today"
+import { dayIn, withUserToday } from '../src/handlers.js';
+
+test('dayIn: the calendar day in a time zone', () => {
+  const now = new Date('2027-01-04T23:30:00Z');
+  assert.equal(dayIn('UTC', now), '2027-01-04');
+  assert.equal(dayIn('Asia/Kolkata', now), '2027-01-05');
+  assert.equal(dayIn('America/Los_Angeles', now), '2027-01-04');
+  assert.equal(dayIn('Not/AZone', now), null);
+  assert.equal(dayIn(undefined, now), null);
+});
+
+test('screens and Rovo use the person\'s own date; a fixed date (tests) is kept', async () => {
+  const me = { accountId: 'u', displayName: 'U', timeZone: 'Pacific/Kiritimati' };
+  const d = await withUserToday({ userJira: () => ({ myself: async () => me }) });
+  assert.equal(d.today, dayIn('Pacific/Kiritimati'));
+  const fixed = await withUserToday({ today: '2027-01-04', userJira: () => ({ myself: async () => me }) });
+  assert.equal(fixed.today, '2027-01-04');
+  const unknown = await withUserToday({ userJira: () => ({ myself: async () => ({}) }) });
+  assert.equal(unknown.today, undefined);
+  const broken = await withUserToday({ userJira: () => ({ myself: async () => { throw new Error('x'); } }) });
+  assert.equal(broken.today, undefined);
+});

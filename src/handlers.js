@@ -178,10 +178,36 @@ export const resolverDefs = {
 };
 
 /** Wrap a definition so errors come back as data the UI can show kindly. */
+/** Today's date where `timeZone` is (IANA name, e.g. "Asia/Kolkata"); null if unknown. */
+export function dayIn(timeZone, now = new Date()) {
+  if (!timeZone) return null;
+  try {
+    // en-CA formats as YYYY-MM-DD.
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * "Today" for the person asking, in their Jira time zone: an issue due today
+ * isn't late in the afternoon in San Francisco, even though it's already
+ * tomorrow in UTC. Falls back to UTC when Jira doesn't say.
+ */
+export async function withUserToday(d) {
+  if (d.today !== undefined || !d.userJira) return d;
+  try {
+    const me = await d.userJira().myself();
+    return { ...d, today: dayIn(me?.timeZone) || undefined };
+  } catch {
+    return d;
+  }
+}
+
 export function safe(fn, deps) {
   return async (req) => {
     try {
-      return { ok: true, data: await fn(req, deps()) };
+      return { ok: true, data: await fn(req, await withUserToday(deps())) };
     } catch (error) {
       console.error(`Ripple resolver failed: ${error?.message}`);
       return { ok: false, error: friendlyError(error) };
@@ -273,7 +299,7 @@ export const actionDefs = {
 export function safeAction(fn, deps) {
   return async (payload, context) => {
     try {
-      return await fn(payload, { ...deps(), installContext: context?.installContext });
+      return await fn(payload, { ...(await withUserToday(deps())), installContext: context?.installContext });
     } catch (error) {
       const e = friendlyError(error);
       return { found: false, error: e.message, summary: `I couldn't answer that: ${e.message}` };

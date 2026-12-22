@@ -190,16 +190,18 @@ export default function IssueContextView({ context }) {
         <section aria-labelledby="r-waiting-on">
           <h2 id="r-waiting-on" className="r-eyebrow" style={{ marginBottom: 4 }}>Waiting on {blockers.length > 1 ? `(${blockers.length})` : ''}</h2>
           <ul className="r-list compact">{blockers.slice(0, 5).map((k) => <MiniRow key={k} k={k} graph={graph} forecast={baseline} today={today} siteUrl={data.siteUrl} />)}</ul>
+          {blockers.length > 5 && <Button appearance="subtle" spacing="compact" onClick={openMap}>and {plural(blockers.length - 5, 'more', 'more')}: open the impact map</Button>}
         </section>
       )}
 
       {dependents.length > 0 && (
         <section aria-labelledby="r-waits-on-this">
-          <h2 id="r-waits-on-this" className="r-eyebrow" style={{ marginBottom: 4 }}>Waiting on this</h2>
+          <h2 id="r-waits-on-this" className="r-eyebrow" style={{ marginBottom: 4 }}>Waiting on this {dependents.length > 1 ? `(${dependents.length})` : ''}</h2>
           <p className="r-small r-muted" style={{ marginBottom: 4 }}>
             {plural(downstream.length, 'issue')} downstream{teams.length ? `, in ${listWords(teams)}` : ''}.
           </p>
           <ul className="r-list compact">{dependents.slice(0, 4).map((k) => <MiniRow key={k} k={k} graph={graph} forecast={baseline} today={today} siteUrl={data.siteUrl} />)}</ul>
+          {dependents.length > 4 && <Button appearance="subtle" spacing="compact" onClick={openMap}>and {plural(dependents.length - 4, 'more', 'more')}: open the impact map</Button>}
         </section>
       )}
 
