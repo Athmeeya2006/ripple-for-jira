@@ -156,3 +156,11 @@ test('Rovo: a name matching several projects asks which one', async () => {
   assert.equal(r.found, false);
   assert.match(r.summary, /Which project did you mean: Payments \(PAY\), Payments Extra \(PAYX\)\?/);
 });
+
+test('an early warning says where it was sent from', async () => {
+  const { fake, store, deps } = await setup();
+  await safe(resolverDefs.warnTeams, deps)({ payload: { issueKey: 'PLAT-1', slipDays: 10 }, context: {} });
+  assert.ok(fake.comments.length > 0);
+  assert.ok(fake.comments.every((c) => /Sent with Ripple from the issue panel/.test(adfToText(c.body))));
+  void store;
+});

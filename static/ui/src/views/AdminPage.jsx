@@ -18,7 +18,7 @@ import { ErrorState, PageHeader, Skeleton, openIssue } from '../components/ui';
 const DAYS = [['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6], ['Sun', 0]];
 const STEPS = [
   ['versions', 'Create the "Checkout 3.0" releases'],
-  ['issues', 'Create 14 issues with due dates'],
+  ['issues', 'Create the demo issues'],
   ['links', 'Link blockers across the three projects'],
   ['statuses', 'Move issues to In Progress and Done'],
 ];
@@ -109,7 +109,7 @@ function DemoData({ who }) {
       {result && (
         <SectionMessage appearance="success" title="Demo data is ready">
           <div className="r-stack-tight">
-            <p>Open <a href={`/browse/${slipKey}`} onClick={(e) => openIssue(slipKey, e)}>{slipKey}</a>. Ripple's panel on the right shows who waits on it. Try the "What if it slips?" slider in that panel.</p>
+            <p>Open <a href={`/browse/${slipKey}`} onClick={(e) => openIssue(slipKey, e)}>{slipKey}</a>. Ripple's panel on the right shows who waits on it. Try the "What if {slipKey} slips?" slider in that panel.</p>
             <p>Then change {slipKey}'s due date to two weeks later. Within a few seconds Ripple comments on every issue in the other teams that goes late (while slip alerts are on in Settings).</p>
             {result.unmoved?.length > 0 && <p className="r-small">Your workflow wouldn't let Ripple move {result.unmoved.join(', ')} to {result.unmoved.length === 1 ? 'its' : 'their'} demo status. The demo still works; move {result.unmoved.length === 1 ? 'it' : 'them'} by hand if you like.</p>}
             <p className="r-small r-subtlest">Find everything later with the search <span className="r-mono">{result.jql}</span></p>
@@ -321,7 +321,7 @@ function HowItWorks() {
         <li><strong>Buffer</strong> is the working days between the two. Less than zero is late.</li>
         <li><strong>Epics:</strong> an epic finishes when its open stories do, and a blocker on an epic holds up the stories inside it.</li>
         <li><strong>Slip alerts:</strong> when a due date moves, a sprint changes, an issue is reopened, a new blocker is linked, or a due date quietly passes, Ripple works out whose issues go late and comments on them once. When the work is back on track, it says so.</li>
-        <li><strong>Early warnings:</strong> before a slip happens, anyone can warn the teams it would hit, from the slider on an issue or by asking Rovo. They see who first, and Ripple posts once per day per issue.</li>
+        <li><strong>Early warnings:</strong> before a slip happens, anyone can warn the teams it would hit, from the slider on an issue or by asking Rovo. They see who first, and Ripple posts at most once a day per pair of issues.</li>
         <li><strong>Rescue plan:</strong> for a late release, Ripple tries the options on the forecast (pull a blocker in, move work out, move the date) and shows the ones that work.</li>
         <li><strong>Release check:</strong> up to eleven go/no-go checks on a fix version, with the issues behind every answer, and a recorded decision.</li>
         <li><strong>Company goals:</strong> when work is linked to a goal in Atlassian Goals, Ripple says which goals a slip or a late release puts at risk (from the Teamwork Graph).</li>

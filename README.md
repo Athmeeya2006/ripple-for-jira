@@ -9,7 +9,7 @@ Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) (Apps f
 > **Try it in five minutes.** Install Ripple on a Jira site, create three empty software
 > projects (for example `PLAT`, `PAY` and `APP`), open **Jira settings > Apps > Ripple**, pick
 > them and press **Load demo data**. Then open the first Platform issue (`PLAT-1`) and drag the
-> "What if it slips?" slider.
+> **What if PLAT-1 slips?** slider.
 >
 > The demo data is only a quick start. Ripple has no special cases for it: on any project it
 > reads your real "blocks" links, due dates, sprints, estimates and fix versions live.
@@ -100,7 +100,7 @@ Eleven checks on a fix version, each with the issues behind it:
 | Check | Gate |
 |---|---|
 | Everything lands before the release date (forecast through cross-team blockers) | yes |
-| Dependencies on other teams are on track | |
+| Dependencies outside this release are on track | |
 | Every blocker has a date | |
 | Done means merged (no done issue with an open pull request) | yes |
 | Shipped work has a code trail (Teamwork Graph) | |
@@ -254,7 +254,7 @@ Needs Node 22 or newer.
 
 ```bash
 npm install
-npm test                          # 1,169 tests, a few seconds
+npm test                          # 1,170 tests, a few seconds
 npm run coverage                  # the same, with a coverage report (98% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install
@@ -277,7 +277,8 @@ themselves. The five read-only actions appear as tools.
 - No data leaves Atlassian: no external fetch, no remote back end.
 - Forecasts are computed from Jira read live; issue data isn't cached.
 - Stored: settings; recorded decisions with an evidence snapshot (until uninstall); a slip log
-  of alerts sent, with issue keys and the slipping issue's title (90 days); repeat-alert
+  of alerts sent, with issue keys and the slipping issue's title (and, for early warnings, the
+  warned issues' titles) (90 days); repeat-alert
   markers (90 days, early warnings 2 days). Full detail in [PRIVACY.md](PRIVACY.md).
 
 ## License

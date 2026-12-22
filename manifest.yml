@@ -173,7 +173,7 @@ modules:
           title: Project key
           type: string
           required: true
-          description: The Jira project key, for example APP.
+          description: The Jira project key or name, for example APP or Mobile App.
         versionName:
           title: Release name
           type: string
@@ -190,7 +190,7 @@ modules:
           title: Project key
           type: string
           required: true
-          description: The Jira project key, for example PAY.
+          description: The Jira project key or name, for example PAY or Payments.
 
     - key: ripple-rescue-plan
       name: Rescue plan
@@ -204,7 +204,7 @@ modules:
           title: Project key
           type: string
           required: true
-          description: The Jira project key, for example APP.
+          description: The Jira project key or name, for example APP or Mobile App.
         versionName:
           title: Release name
           type: string

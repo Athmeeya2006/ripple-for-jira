@@ -121,7 +121,7 @@ export function buildNewBlockerComment({ blocker, target, others = [], siteUrl, 
  * likely to slip a week; here is what that does to your issue". The date in
  * Jira has not moved yet, so the comment says so.
  */
-export function buildHeadsUpComment({ source, affected, how, sender, note, siteUrl, mentionAssignee = true }) {
+export function buildHeadsUpComment({ source, affected, how, sender, note, siteUrl, mentionAssignee = true, trigger = 'rovo' }) {
   const lead = [];
   if (mentionAssignee && affected.assignee?.accountId) lead.push(mention(affected.assignee.accountId, affected.assignee.displayName || 'owner'), text(' '));
   const url = issueUrl(siteUrl, source.key);
@@ -137,7 +137,7 @@ export function buildHeadsUpComment({ source, affected, how, sender, note, siteU
   if (affected.noticeDays > 0 && missedDate(affected)) {
     content.push(para(strong(`You're hearing this ${affected.noticeDays} working day${affected.noticeDays === 1 ? '' : 's'} before ${missedDate(affected)}`), text(', before anything has moved.')));
   }
-  content.push(para(text('Sent with Ripple from Rovo', [{ type: 'em' }]), text(' · Ripple will comment again if the date really moves.', [{ type: 'em' }])));
+  content.push(para(text(trigger === 'panel' ? 'Sent with Ripple from the issue panel' : 'Sent with Ripple from Rovo', [{ type: 'em' }]), text(' · Ripple will comment again if the date really moves.', [{ type: 'em' }])));
   return { version: 1, type: 'doc', content };
 }
 

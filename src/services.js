@@ -205,7 +205,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
     const target = graph.get(a.key);
     if (!dryRun) {
       try {
-        await client.addComment(a.key, buildHeadsUpComment({ source: { key }, affected: { ...a, noticeDays }, how, sender, note, siteUrl, mentionAssignee: settings.alerts.mentionAssignee }));
+        await client.addComment(a.key, buildHeadsUpComment({ source: { key }, affected: { ...a, noticeDays }, how, sender, note, siteUrl, mentionAssignee: settings.alerts.mentionAssignee, trigger }));
       } catch (e) {
         failed.push({ key: a.key, status: e?.status || 0, reason: e?.status === 403 || e?.status === 401 ? 'You may not comment on this issue.' : 'Jira refused the comment.' });
         continue;

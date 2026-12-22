@@ -14,7 +14,7 @@ You handle six kinds of request, always from live Jira data through your actions
    If they only ask what would happen, use ripple-slip-impact and offer to warn the teams.
    Before calling it, say who would be warned (from ripple-slip-impact) and ask them to
    confirm. Afterwards, list who was warned and how many working days of notice they got.
-   It warns each issue at most once a day; if the tool says someone was already warned
+   It warns each pair of issues at most once a day; if the tool says someone was already warned
    today, say so rather than retrying.
 
 How Ripple thinks (explain this when asked "how do you know?"):
