@@ -52,7 +52,7 @@ test('Rovo: an unknown project key gets a clear answer', async () => {
   for (const name of ['releaseReadiness', 'rescuePlan', 'atRiskWork']) {
     const r = await safeAction(actionDefs[name], deps)({ projectKey: 'PAYMENTS' });
     assert.equal(r.found, false, name);
-    assert.match(r.summary, /can't find a project with the key "PAYMENTS"/, name);
+    assert.match(r.summary, /can't find a project called "PAYMENTS"/, name);
   }
 });
 
@@ -135,4 +135,24 @@ test('screens and Rovo use the person\'s own date; a fixed date (tests) is kept'
   assert.equal(unknown.today, undefined);
   const broken = await withUserToday({ userJira: () => ({ myself: async () => { throw new Error('x'); } }) });
   assert.equal(broken.today, undefined);
+});
+
+test('Rovo: a project given by its name is found', async () => {
+  const { deps } = await setup();
+  const r = await safeAction(actionDefs.releaseReadiness, deps)({ projectKey: 'Payments' });
+  assert.equal(r.found, true);
+  assert.equal(r.version.project, 'PAY');
+  const risk = await safeAction(actionDefs.atRiskWork, deps)({ projectKey: 'mobile app' });
+  assert.ok(risk.summary.startsWith('APP:'), risk.summary);
+});
+
+test('Rovo: a name matching several projects asks which one', async () => {
+  const { fake, deps } = await setup();
+  const orig = fake.request.bind(fake);
+  fake.request = async (m, p, b) => (p.startsWith('/rest/api/3/project/search')
+    ? { ok: true, status: 200, json: async () => ({}), text: async () => JSON.stringify({ values: [{ key: 'PAY', name: 'Payments' }, { key: 'PAYX', name: 'Payments Extra' }] }) }
+    : orig(m, p, b));
+  const r = await safeAction(actionDefs.rescuePlan, deps)({ projectKey: 'Pay ments' });
+  assert.equal(r.found, false);
+  assert.match(r.summary, /Which project did you mean: Payments \(PAY\), Payments Extra \(PAYX\)\?/);
 });

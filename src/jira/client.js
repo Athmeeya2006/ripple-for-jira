@@ -165,6 +165,13 @@ export class JiraClient {
     return data?.values || [];
   }
 
+  /** Projects the user can see whose name or key matches `query` (Jira's own search). */
+  async findProjects(query, max = 10) {
+    const params = new URLSearchParams({ query: String(query).slice(0, 100), maxResults: String(max) });
+    const data = await this.get(`/rest/api/3/project/search?${params}`);
+    return data?.values || [];
+  }
+
   sprint(id) {
     return this.get(`/rest/agile/1.0/sprint/${assertId(id)}`);
   }

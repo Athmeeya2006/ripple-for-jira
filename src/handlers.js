@@ -229,16 +229,28 @@ export function issueKeyFrom(value) {
   return m ? m[1].toUpperCase() : null;
 }
 
-/** Jira answers a key it doesn't know (or the person can't see) with 400 or 404. */
-async function forProject(projectKey, run) {
+/**
+ * Run a project question. People often give the project's name ("Payments")
+ * rather than its key: if Jira doesn't know the key (400/404), look the name up
+ * and answer for the one project it matches, or list the matches.
+ */
+async function forProject(client, projectKey, run) {
   try {
-    return await run();
+    return await run(projectKey);
   } catch (error) {
-    if (error instanceof JiraError && [400, 404].includes(error.status) && !error.friendly) {
-      return { found: false, summary: `I can't find a project with the key "${projectKey}" that you can see. Use the project's key (for example PAY), not its name.` };
-    }
-    throw error;
+    if (!(error instanceof JiraError && [400, 404].includes(error.status) && !error.friendly)) throw error;
   }
+  let matches = [];
+  try {
+    matches = await client.findProjects(projectKey);
+  } catch {
+    matches = [];
+  }
+  const exact = matches.filter((p) => p.name?.toLowerCase() === String(projectKey).trim().toLowerCase());
+  const pick = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : null;
+  if (pick) return run(pick.key);
+  if (matches.length) return { found: false, summary: `Which project did you mean: ${matches.slice(0, 6).map((p) => `${p.name} (${p.key})`).join(', ')}?` };
+  return { found: false, summary: `I can't find a project called "${projectKey}" that you can see. Give its key (for example PAY) or its exact name.` };
 }
 
 const NEED_ISSUE = { found: false, summary: 'Which issue? Give me its key, for example PAY-3, or ask from the issue itself.' };
@@ -267,13 +279,15 @@ export const actionDefs = {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project (for example PAY) and, if you like, which release.' };
-    return forProject(projectKey, () => svc.readinessSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today, ...graphAccess(payload, deps) }));
+    const client = deps.userJira();
+    return forProject(client, projectKey, (key) => svc.readinessSummary({ client, settings, projectKey: key, versionName: actionInput(payload, 'versionName'), today: deps.today, ...graphAccess(payload, deps) }));
   },
   async rescuePlan(payload, deps) {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project the release is in, for example APP.' };
-    return forProject(projectKey, () => svc.rescueSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today }));
+    const client = deps.userJira();
+    return forProject(client, projectKey, (key) => svc.rescueSummary({ client, settings, projectKey: key, versionName: actionInput(payload, 'versionName'), today: deps.today }));
   },
   async warnTeams(payload, deps) {
     const issueKey = issueKeyFrom(actionInput(payload, 'issueKey')) || payload?.context?.jira?.issueKey;
@@ -292,7 +306,8 @@ export const actionDefs = {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project to look at, for example PAY.' };
-    return forProject(projectKey, () => svc.atRiskSummary({ client: deps.userJira(), settings, projectKey, today: deps.today }));
+    const client = deps.userJira();
+    return forProject(client, projectKey, (key) => svc.atRiskSummary({ client, settings, projectKey: key, today: deps.today }));
   },
 };
 

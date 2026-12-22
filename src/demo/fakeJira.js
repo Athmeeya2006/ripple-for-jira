@@ -173,10 +173,14 @@ export class FakeJira {
       return response(200, { ...v, projectId: Number(project.id) });
     }
     if (method === 'GET' && (m = p.match(/^\/rest\/api\/3\/project\/([A-Z0-9_]+)\/versions$/))) {
+      // Like Jira: a project that doesn't exist (or can't be seen) is a 404, not an empty list.
+      if (!this.nodes.some((n) => n.project.key === m[1])) return response(404, { errorMessages: [`No project could be found with key '${m[1]}'.`] });
       return response(200, this.versions.filter((v) => v.projectKey === m[1]).map((v) => ({ ...v })));
     }
     if (method === 'GET' && p === '/rest/api/3/project/search') {
-      const projects = [...new Map(this.nodes.map((n) => [n.project.key, n.project])).values()];
+      const q = (url.searchParams.get('query') || '').toLowerCase();
+      const projects = [...new Map(this.nodes.map((n) => [n.project.key, n.project])).values()]
+        .filter((pr) => !q || pr.key.toLowerCase().includes(q) || pr.name.toLowerCase().includes(q));
       return response(200, { values: projects.map((pr) => ({ id: pr.id, key: pr.key, name: pr.name })) });
     }
     if (method === 'GET' && (m = p.match(/^\/rest\/api\/3\/project\/([A-Z0-9_]+)$/))) {
