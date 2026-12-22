@@ -111,6 +111,7 @@ function DemoData({ who }) {
           <div className="r-stack-tight">
             <p>Open <a href={`/browse/${slipKey}`} onClick={(e) => openIssue(slipKey, e)}>{slipKey}</a>. Ripple's panel on the right shows who waits on it. Try the "What if it slips?" slider in that panel.</p>
             <p>Then change {slipKey}'s due date to two weeks later. Within a few seconds Ripple comments on every issue in the other teams that goes late (while slip alerts are on in Settings).</p>
+            {result.unmoved?.length > 0 && <p className="r-small">Your workflow wouldn't let Ripple move {result.unmoved.join(', ')} to {result.unmoved.length === 1 ? 'its' : 'their'} demo status. The demo still works; move {result.unmoved.length === 1 ? 'it' : 'them'} by hand if you like.</p>}
             <p className="r-small r-subtlest">Find everything later with the search <span className="r-mono">{result.jql}</span></p>
           </div>
         </SectionMessage>

@@ -5,7 +5,7 @@ import { seedIssues, seedLinks, seedStatuses, seedVersions } from '../src/demo/s
 import { DEMO_ISSUES } from '../src/demo/spec.js';
 
 // A tiny Jira that accepts the writes the demo loader makes.
-function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = false, rejectParent = false } = {}) {
+function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = false, rejectParent = false, rejectLabels = false, linkTypes = null, stuckTransition = null } = {}) {
   const projects = { ALPHA: { id: '1', key: 'ALPHA', name: 'Alpha' }, BETA: { id: '2', key: 'BETA', name: 'Beta' }, GAMMA: { id: '3', key: 'GAMMA', name: 'Gamma' } };
   const versions = [];
   const issues = [];
@@ -24,6 +24,7 @@ function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = 
     if (method === 'POST' && p === '/rest/api/3/issue/bulk') {
       if (rejectParent && body.issueUpdates.some((u) => u.fields.parent)) return json(201, { issues: [], errors: [{ status: 400, elementErrors: { errors: { parent: 'Parent not allowed' } } }] });
       if (rejectExtras && body.issueUpdates.some((u) => u.fields.timetracking)) return json(201, { issues: [], errors: [{ status: 400, elementErrors: { errors: { timetracking: 'Field not on screen' } } }] });
+      if (rejectLabels && body.issueUpdates.some((u) => u.fields.labels)) return json(201, { issues: [], errors: [{ status: 400, elementErrors: { errors: { labels: 'Field not on screen' } } }] });
       const created = body.issueUpdates.map((u) => {
         const key = `${u.fields.project.key}-${issues.filter((i) => i.project === u.fields.project.key).length + 1}`;
         issues.push({ key, project: u.fields.project.key, fields: u.fields, status: 'new' });
@@ -32,15 +33,18 @@ function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = 
       return json(201, { issues: created, errors: [] });
     }
     if (method === 'PUT' && (m = p.match(/^\/rest\/api\/3\/issue\/([\w-]+)$/))) {
-      if (rejectParent && body.fields.parent) return json(400, { errors: { parent: 'Parent not allowed' } });
-      Object.assign(issues.find((i) => i.key === m[1]).fields, body.fields);
+      if (rejectParent && body.fields?.parent) return json(400, { errors: { parent: 'Parent not allowed' } });
+      const issue = issues.find((i) => i.key === m[1]);
+      Object.assign(issue.fields, body.fields || {});
+      for (const op of body.update?.labels || []) if (op.add) issue.fields.labels = [...new Set([...(issue.fields.labels || []), op.add])];
       return json(204, null);
     }
     if (method === 'GET' && p === '/rest/api/3/search/jql') {
       const demo = issues.filter((i) => (i.fields.labels || []).includes('ripple-demo')).map((i) => ({ key: i.key, fields: { summary: i.fields.summary } }));
       return json(200, { issues: demo.slice(0, 1), isLast: true });
     }
-    if (method === 'POST' && p === '/rest/api/3/issueLink') { links.push({ id: String(links.length + 1), blocker: body.inwardIssue.key, blocked: body.outwardIssue.key }); return json(201, null); }
+    if (method === 'GET' && p === '/rest/api/3/issueLinkType' && linkTypes) return json(200, { issueLinkTypes: linkTypes });
+    if (method === 'POST' && p === '/rest/api/3/issueLink') { links.push({ id: String(links.length + 1), type: body.type.name, blocker: body.inwardIssue.key, blocked: body.outwardIssue.key }); return json(201, null); }
     if (method === 'DELETE' && (m = p.match(/issueLink\/(\d+)$/))) { const i = links.findIndex((l) => l.id === m[1]); links.splice(i, 1); return json(204, null); }
     if (method === 'GET' && (m = p.match(/^\/rest\/api\/3\/issue\/([\w-]+)$/))) {
       // Show links from this issue's point of view; optionally behave as if Jira read the request the other way round.
@@ -60,6 +64,7 @@ function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = 
       return json(200, { transitions: issue.status === 'new' ? all.slice(0, 1) : all });
     }
     if (method === 'POST' && (m = p.match(/^\/rest\/api\/3\/issue\/([\w-]+)\/transitions$/))) {
+      if (stuckTransition && m[1] === stuckTransition) return json(400, { errorMessages: ['Resolution is required'] });
       const issue = issues.find((i) => i.key === m[1]);
       issue.status = body.transition.id === '21' ? 'indeterminate' : 'done';
       return json(204, null);
@@ -190,4 +195,36 @@ test('demo loader: refuses to load a second copy into projects that already have
   const count = j.issues.length;
   await assert.rejects(() => seedVersions(j.client, mapping, '2027-01-04'), /already have Ripple's demo data/);
   assert.equal(j.issues.length, count);
+});
+
+test('demo loader: a renamed "blocks" link type is found by its wording', async () => {
+  const j = writableJira({ linkTypes: [{ id: '1', name: 'Relates', outward: 'relates to', inward: 'relates to' }, { id: '2', name: 'Dependency', outward: 'blocks', inward: 'is blocked by' }] });
+  await seedAll(j);
+  assert.ok(j.links.length > 0);
+  assert.ok(j.links.every((l) => l.type === 'Dependency'));
+});
+
+test('demo loader: no "blocks" link type at all is a clear message', async () => {
+  const j = writableJira({ linkTypes: [{ id: '1', name: 'Relates', outward: 'relates to', inward: 'relates to' }] });
+  let state = await seedVersions(j.client, mapping, '2027-01-04');
+  state = await seedIssues(j.client, state, '2027-01-04');
+  await assert.rejects(() => seedLinks(j.client, state), /no link type that means "blocks"/);
+});
+
+test('demo loader: a project that rejects labels at create still gets them, so clean-up finds everything', async () => {
+  const j = writableJira({ rejectLabels: true });
+  await seedAll(j);
+  assert.ok(j.issues.length > 0);
+  assert.ok(j.issues.every((i) => (i.fields.labels || []).includes('ripple-demo')));
+});
+
+test('demo loader: a transition that needs a screen leaves that issue, moves the rest', async () => {
+  const probe = writableJira();
+  const probeState = await seedAll(probe);
+  const stuck = probeState.moved[0];
+  const j = writableJira({ stuckTransition: stuck });
+  const state = await seedAll(j);
+  assert.ok(state.unmoved.includes(stuck));
+  assert.ok(state.moved.length >= probeState.moved.length - 1);
+  assert.equal(state.done, true);
 });

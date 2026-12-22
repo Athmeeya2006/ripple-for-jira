@@ -254,7 +254,7 @@ Needs Node 22 or newer.
 
 ```bash
 npm install
-npm test                          # 1,163 tests, a few seconds
+npm test                          # 1,167 tests, a few seconds
 npm run coverage                  # the same, with a coverage report (98% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install
