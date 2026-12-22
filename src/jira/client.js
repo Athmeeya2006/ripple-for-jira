@@ -223,8 +223,9 @@ export class JiraClient {
   }
 
   /** Does the current user (or app) hold a project permission, e.g. EDIT_ISSUES? */
-  async hasProjectPermission(projectKey, permission) {
-    const params = new URLSearchParams({ projectKey: assertProjectKey(projectKey), permissions: permission });
+  async hasProjectPermission(projectKeyOrId, permission) {
+    const ref = String(projectKeyOrId);
+    const params = new URLSearchParams(/^\d+$/.test(ref) ? { projectId: ref, permissions: permission } : { projectKey: assertProjectKey(ref), permissions: permission });
     const data = await this.get(`/rest/api/3/mypermissions?${params}`);
     return Boolean(data?.permissions?.[permission]?.havePermission);
   }

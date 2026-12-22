@@ -263,7 +263,7 @@ p { margin: 0; }
 }
 
 /* Issue column: long Jira summaries truncate instead of stretching the table. */
-.r-cell-issue { max-width: 320px; min-width: 160px; overflow: hidden; }
+.r-cell-issue { max-width: 320px; min-width: 160px; }
 /* Slip-log icons take the colour of what happened. */
 .r-feed-icon.recovery { background: var(--ds-background-success, #dcfff1); }
 .r-feed-icon.newBlocker, .r-feed-icon.headsUp { background: var(--ds-background-warning, #fff7d6); }

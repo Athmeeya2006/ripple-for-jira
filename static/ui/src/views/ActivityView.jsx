@@ -25,15 +25,16 @@ const KIND_ICON = {
   headsUp: <WarningIcon label="" color="var(--ds-icon-warning, #e56910)" />,
 };
 
-// Dates in this year read without the year, like everywhere else in Ripple.
-const TODAY = new Date().toISOString().slice(0, 10);
-const howOf = (change) => (change?.kind === 'shift' ? `slip ${plural(change.days, 'working day')}` : change?.to ? `finish on ${shortDate(change.to, TODAY)}` : 'slip');
+// Dates in this year read without the year, like everywhere else in Ripple:
+// "this year" on the person's own calendar, worked out when shown.
+const localDay = () => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const howOf = (change) => (change?.kind === 'shift' ? `slip ${plural(change.days, 'working day')}` : change?.to ? `finish on ${shortDate(change.to, localDay())}` : 'slip');
 
 function headlineOf(a) {
   if (a.kind === 'newBlocker') return <><strong>{a.sourceKey}</strong> was added as a blocker <span className="r-muted">and pushes {a.notified[0]?.key} later</span></>;
   if (a.kind === 'headsUp') return <><strong>{a.sourceKey}</strong> may {howOf(a.change)} <span className="r-muted">{`${a.by?.displayName ? `${a.by.displayName} warned the teams early` : 'Teams warned early'}${a.trigger === 'panel' ? ', from the issue panel' : a.trigger === 'rovo' ? ', from Rovo' : ''}`}</span></>;
-  if (a.kind === 'recovery') return <><strong>{a.sourceKey}</strong> moved back in <span className="r-muted">because {humanize(describeChange(a.change), TODAY)}</span></>;
-  return <><strong>{a.sourceKey}</strong> slipped <span className="r-muted">because {humanize(describeChange(a.change), TODAY)}</span></>;
+  if (a.kind === 'recovery') return <><strong>{a.sourceKey}</strong> moved back in <span className="r-muted">because {humanize(describeChange(a.change), localDay())}</span></>;
+  return <><strong>{a.sourceKey}</strong> slipped <span className="r-muted">because {humanize(describeChange(a.change), localDay())}</span></>;
 }
 
 export function activityMatches(a, projectKey) {
@@ -80,7 +81,7 @@ export function ActivityFeed({ projectKey, limit = 30, compact = false }) {
                 <span className="r-small">Ripple told the owners of {plural(notified.length, 'issue')} in {listWords(teams)}: <KeyLinks items={notified} />{maxNotice(notified) ? <span className="r-subtlest"> · up to {plural(maxNotice(notified), 'working day')} of warning</span> : null}</span>
               )}
               {kind === 'newBlocker' && notified[0] && (
-                <span className="r-small">Ripple told the owner of <KeyLinks items={notified} />: it now lands {shortDate(notified[0].afterFinish, TODAY)}{notified[0].delayDays ? `, ${plural(notified[0].delayDays, 'working day')} later` : ''}.</span>
+                <span className="r-small">Ripple told the owner of <KeyLinks items={notified} />: it now lands {shortDate(notified[0].afterFinish, localDay())}{notified[0].delayDays ? `, ${plural(notified[0].delayDays, 'working day')} later` : ''}.</span>
               )}
               {(a.failed || []).length > 0 && (
                 <span className="r-small r-danger">Couldn't comment on {a.failed.map((f) => f.key).join(', ')}: {a.failed[0].reason} Tell {a.failed.length === 1 ? 'its owner' : 'their owners'} directly.</span>

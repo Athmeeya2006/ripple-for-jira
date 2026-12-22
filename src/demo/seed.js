@@ -5,7 +5,7 @@
 
 import { addWorkdays, todayUtc } from '../core/dates.js';
 import { DEMO_ISSUES, DEMO_PROJECTS, DEMO_SLIP, DEMO_VERSIONS } from './spec.js';
-import { assertProjectKey, jqlString } from '../jira/client.js';
+import { JiraError, assertProjectKey, jqlString } from '../jira/client.js';
 
 export const DEMO_LABEL = 'ripple-demo';
 
@@ -29,6 +29,17 @@ export async function seedVersions(client, mapping, today = todayUtc()) {
     projects[ref] = { key: p.key, id: String(p.id), name: p.name };
   }
   if (new Set(Object.values(projects).map((p) => p.key)).size !== 3) throw new Error('Pick three different projects.');
+  // Loading twice would add a second copy of the story: refuse if it's already there.
+  const keys = Object.values(projects).map((p) => p.key);
+  let already = 0;
+  try {
+    already = (await client.search(`labels = ${jqlString(DEMO_LABEL)} AND project in (${keys.map(jqlString).join(', ')})`, { fields: ['summary'], max: 1 })).length;
+  } catch {
+    already = 0; // can't tell: carry on, as before
+  }
+  if (already) {
+    throw new JiraError(409, `These projects already have Ripple's demo data. To load it again, first delete the issues found by the search labels = ${DEMO_LABEL}, or pick three other projects.`, null, { friendly: true });
+  }
   const versions = {};
   for (const v of DEMO_VERSIONS) {
     const project = projects[v.project];

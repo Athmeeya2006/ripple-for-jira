@@ -126,3 +126,17 @@ test('new-blocker comment names the missed due date when that comes first', () =
   assert.match(t, /can't finish before 2027-01-14, past its own due date 2027-01-11:/);
   assert.match(t, /5 working days before 2027-01-11/);
 });
+
+test('an undated epic with a future start still finishes with its stories, not before it starts', () => {
+  const nodes = [n('MOB-1', { type: { name: 'Epic' }, startDate: '2027-01-11' }), n('MOB-2', { parentKey: 'MOB-1', dueDate: '2027-01-15' })];
+  const fc = computeForecast(new DependencyGraph(nodes), { today: MONDAY });
+  assert.equal(fc.get('MOB-1').finish, '2027-01-15');
+  assert.ok(!fc.get('MOB-1').startConstrained);
+});
+
+test('an epic in a loop with its own story is not a container with a confident date', () => {
+  const nodes = [n('MOB-1', { type: { name: 'Epic' }, links: [out('MOB-2')] }), n('MOB-2', { parentKey: 'MOB-1', dueDate: '2027-01-08' })];
+  const fc = computeForecast(new DependencyGraph(nodes), { today: MONDAY });
+  assert.notEqual(fc.get('MOB-1').commitmentSource, 'children');
+  assert.equal(fc.get('MOB-1').lowConfidence, true);
+});

@@ -235,9 +235,10 @@ describe('early warnings cannot be used to spam', () => {
 
   test('the next day, the same pair can be warned again', async () => {
     const { fake, client, store, settings } = await setup();
-    await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender });
+    const day1 = Date.parse('2027-01-04T10:00:00Z');
+    await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender, clock: () => day1 });
     const count = fake.comments.length;
-    const r = await svc.warnAffectedTeams({ client, store, settings, today: '2027-01-05', issueKey: 'PLAT-1', shiftDays: 10, sender });
+    const r = await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender, clock: () => day1 + 864e5 });
     assert.ok(r.warned.length > 0);
     assert.ok(fake.comments.length > count);
   });
@@ -253,4 +254,15 @@ describe('early warnings cannot be used to spam', () => {
     assert.ok(markers.length > 0);
     assert.ok(markers.every((w) => w.opts?.ttl?.unit === 'DAYS' && w.opts.ttl.value === 2));
   });
+});
+
+test('the once-a-day rule is one shared (UTC) day, whatever each sender\'s own date', async () => {
+  const { fake, client, store, settings } = await setup();
+  const now = Date.parse('2027-01-04T20:00:00Z');
+  // A sender whose own calendar already says the 5th, then one who says the 4th.
+  await svc.warnAffectedTeams({ client, store, settings, today: '2027-01-05', issueKey: 'PLAT-1', shiftDays: 10, sender, clock: () => now });
+  const count = fake.comments.length;
+  const r = await svc.warnAffectedTeams({ client, store, settings, today: TODAY, issueKey: 'PLAT-1', shiftDays: 10, sender, clock: () => now + 60000 });
+  assert.equal(fake.comments.length, count);
+  assert.equal(r.warned.length, 0);
 });

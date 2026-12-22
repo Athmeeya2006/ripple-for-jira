@@ -60,7 +60,8 @@ export function computeForecast(graph, options = {}) {
   for (const key of keys) {
     const node = graph.get(key);
     // A parent (epic) with open children is a container: its work is theirs.
-    const container = !isDone(node) && [...(graph.blockers.get(key) || [])].some((b) => graph.edgeKind(b, key) === 'rollup' && graph.get(b) && !isDone(graph.get(b)));
+    // (Children in a loop with it can't set its date, so they don't count.)
+    const container = !isDone(node) && [...(graph.blockers.get(key) || [])].some((b) => graph.edgeKind(b, key) === 'rollup' && graph.get(b) && !isDone(graph.get(b)) && componentOf.get(b) !== componentOf.get(key));
     const remaining = container ? 0 : remainingDays(node, settings);
     const entry = {
       key,
@@ -107,7 +108,7 @@ export function computeForecast(graph, options = {}) {
     }
     // A planned start date in the future: the work can't finish before start + effort.
     const start = toDay(node.startDate);
-    if (start && start > today && node.status?.category === 'new') {
+    if (start && start > today && node.status?.category === 'new' && !container) {
       const fromStart = addWorkdays(addWorkdays(start, 0, workdays), remaining - 1, workdays);
       if (fromStart > ownFinish) {
         ownFinish = fromStart;

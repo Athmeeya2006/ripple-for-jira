@@ -72,7 +72,7 @@ function DemoData({ who }) {
               inputId={`proj-${ref}`}
               options={options}
               value={options.find((o) => o.value === mapping[ref]) || null}
-              onChange={(o) => setMapping((m) => ({ ...m, [ref]: o?.value || null }))}
+              onChange={(o) => { setResult(null); setMapping((m) => ({ ...m, [ref]: o?.value || null })); }}
               placeholder="Choose a project"
               isDisabled={Boolean(progress)}
             />
@@ -146,7 +146,11 @@ function LinkTypes({ settings, onChange, disabled }) {
                   options={choices}
                   value={choices.find((c) => c.value === current)}
                   isDisabled={disabled}
-                  onChange={(o) => onChange({ ...settings, linkTypeOverrides: { ...settings.linkTypeOverrides, [t.name]: o.value || null } })}
+                  onChange={(o) => {
+                    // Back to what Ripple reads anyway: drop the override instead of storing a copy.
+                    const { [t.name]: _gone, ...rest } = settings.linkTypeOverrides;
+                    onChange({ ...settings, linkTypeOverrides: (o.value || '') === (auto || '') ? rest : { ...rest, [t.name]: o.value || null } });
+                  }}
                   spacing="compact"
                 />
               </td>
@@ -170,9 +174,9 @@ function Holidays({ value, onChange, disabled }) {
         minimumRows={3}
         isDisabled={disabled}
         placeholder={'2026-12-25\n2027-01-01'}
-        onChange={(e) => { setText(e.target.value); onChange(parseHolidays(e.target.value).days); }}
+        onChange={(e) => { setText(e.target.value); const parsed = parseHolidays(e.target.value); onChange(parsed.days, parsed.bad.length > 0); }}
       />
-      <span className="r-help">{bad.length ? <span className="r-danger">Not a date: {bad.slice(0, 3).join(', ')}. Use YYYY-MM-DD.</span> : `One per line, as YYYY-MM-DD. ${days.length ? `${days.length} holiday${days.length === 1 ? '' : 's'}. Save to apply.` : 'Forecasts skip these days.'}`}</span>
+      <span className="r-help">{bad.length ? <span className="r-danger">Not a date: {bad.slice(0, 3).join(', ')}. Use YYYY-MM-DD.</span> : `One per line, as YYYY-MM-DD. ${days.length ? `${days.length} holiday${days.length === 1 ? '' : 's'}.` : 'Forecasts skip these days.'}`}</span>
     </div>
   );
 }
@@ -186,7 +190,15 @@ function Settings({ who, draft, setDraft, savedCopy, setSavedCopy }) {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
   // The draft lives in the page, so switching tabs doesn't throw edits away.
-  useEffect(() => { if (data && !draft) { setDraft(data); setSavedCopy(data); } }, [data]);
+  const [badHolidays, setBadHolidays] = useState(false);
+  // Fresh settings from the server replace the draft unless it has unsaved edits
+  // (someone else may have saved meanwhile); the saved copy always follows the server.
+  useEffect(() => {
+    if (!data) return;
+    const clean = !draft || !savedCopy || JSON.stringify(draft) === JSON.stringify(savedCopy);
+    if (clean) setDraft(data);
+    setSavedCopy(data);
+  }, [data]);
 
   if (loading && !draft) return <Skeleton lines={6} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -240,7 +252,7 @@ function Settings({ who, draft, setDraft, savedCopy, setSavedCopy }) {
             <span className={invalid.some(([k]) => k === 'tightThresholdDays') ? 'r-help r-danger' : 'r-help'}>{invalid.some(([k]) => k === 'tightThresholdDays') ? 'A whole number from 0 to 10.' : 'Issues with this many working days of buffer, or fewer, show as Tight.'}</span>
           </div>
         </div>
-        <Holidays value={draft.holidays} onChange={(holidays) => set({ holidays })} disabled={disabled} />
+        <Holidays value={draft.holidays} onChange={(holidays, bad) => { setBadHolidays(bad); set({ holidays }); }} disabled={disabled} />
         <div className="r-row r-between">
           <div className="r-stack-tight"><label htmlFor="hierarchy" className="r-strong">Epics finish when their work finishes</label><span className="r-help">An epic waits on its open stories, and a blocker on an epic holds up every story in it.</span></div>
           <Toggle id="hierarchy" isChecked={draft.hierarchy !== false} onChange={() => set({ hierarchy: draft.hierarchy === false })} isDisabled={disabled} />
@@ -288,7 +300,7 @@ function Settings({ who, draft, setDraft, savedCopy, setSavedCopy }) {
 
       {saveError && <SectionMessage appearance="error" title="We couldn't save"><p>{saveError.message}</p></SectionMessage>}
       <div className="r-row">
-        <Button appearance="primary" onClick={save} isLoading={saving} isDisabled={disabled || invalid.length > 0}>Save settings</Button>
+        <Button appearance="primary" onClick={save} isLoading={saving} isDisabled={disabled || invalid.length > 0 || badHolidays}>Save settings</Button>
         {saved && !dirty && <span className="r-small r-success" role="status">Saved</span>}
         {dirty && !disabled && <span className="r-small r-warning" role="status">Unsaved changes</span>}
       </div>

@@ -36,6 +36,10 @@ function writableJira({ reversedLinks = false, rejectExtras = false, withEpic = 
       Object.assign(issues.find((i) => i.key === m[1]).fields, body.fields);
       return json(204, null);
     }
+    if (method === 'GET' && p === '/rest/api/3/search/jql') {
+      const demo = issues.filter((i) => (i.fields.labels || []).includes('ripple-demo')).map((i) => ({ key: i.key, fields: { summary: i.fields.summary } }));
+      return json(200, { issues: demo.slice(0, 1), isLast: true });
+    }
     if (method === 'POST' && p === '/rest/api/3/issueLink') { links.push({ id: String(links.length + 1), blocker: body.inwardIssue.key, blocked: body.outwardIssue.key }); return json(201, null); }
     if (method === 'DELETE' && (m = p.match(/issueLink\/(\d+)$/))) { const i = links.findIndex((l) => l.id === m[1]); links.splice(i, 1); return json(204, null); }
     if (method === 'GET' && (m = p.match(/^\/rest\/api\/3\/issue\/([\w-]+)$/))) {
@@ -178,4 +182,12 @@ test('demo loader: release dates are working days from today', async () => {
     assert.ok(d !== 0 && d !== 6, `${v.name} lands on a weekend`);
     assert.ok(v.startDate < v.releaseDate);
   }
+});
+
+test('demo loader: refuses to load a second copy into projects that already have it', async () => {
+  const j = writableJira({ withEpic: true });
+  await seedAll(j);
+  const count = j.issues.length;
+  await assert.rejects(() => seedVersions(j.client, mapping, '2027-01-04'), /already have Ripple's demo data/);
+  assert.equal(j.issues.length, count);
 });

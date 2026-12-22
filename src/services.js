@@ -198,7 +198,8 @@ export async function warnAffectedTeams({ client, store, settings, today = today
     if (!dryRun && clock() > stopAt) { skipped.push({ key: a.key, reason: 'out of time, ask again to warn the rest' }); continue; }
     // One early warning per pair of issues per day, whatever slip is asked
     // about: trying 3, 4 and 5 days must not post three comments.
-    const dedupe = `headsup:${a.key}:${key}:${toDay(today)}`;
+    // One shared calendar for the once-a-day rule (UTC), whatever each sender's time zone.
+    const dedupe = `headsup:${a.key}:${key}:${todayUtc(new Date(clock()))}`;
     if (await wasAlerted(store, dedupe)) { skipped.push({ key: a.key, reason: 'already warned today' }); continue; }
     const noticeDays = noticeBefore(today, missedDate(a), settings);
     const target = graph.get(a.key);
@@ -453,8 +454,9 @@ export async function getReleaseTrains({ client, settings, today = todayUtc(), m
 export async function saveDecision({ store, client, settings, today = todayUtc(), versionId, decision, note, user }) {
   const ctx = await loadVersionContext(client, versionId, { settings, deadline: screenDeadline() });
   // Seeing a release isn't enough to record its go/no-go: you must be able to edit its issues.
-  if (ctx.version.projectKey && !(await client.hasProjectPermission(ctx.version.projectKey, 'EDIT_ISSUES'))) {
-    throw new JiraError(403, `Only people who can edit issues in ${ctx.version.projectKey} can record a go/no-go decision.`, null, { friendly: true });
+  const where = ctx.version.projectKey || (ctx.version.projectId ? String(ctx.version.projectId) : null);
+  if (!where || !(await client.hasProjectPermission(where, 'EDIT_ISSUES'))) {
+    throw new JiraError(403, `Only people who can edit issues in ${ctx.version.projectKey || 'this project'} can record a go/no-go decision.`, null, { friendly: true });
   }
   const fc = computeForecast(ctx.graph, forecastOptions(settings, today));
   const r = evaluateRelease({ ...ctx, forecast: fc, devArtifacts: null }, { today, settings, readiness: settings.readiness });
@@ -601,16 +603,10 @@ async function notifyDownstream({ client, store, settings, today, graph, sourceK
   return { notified, recovered, quiet, failed, affected: affected.length };
 }
 
-// Status categories hardly ever change; remember them per function instance so a
-// busy site doesn't pay two reads on every status change.
-const statusCategories = new Map();
 async function statusCategory(client, statusId) {
   if (!statusId) return null;
-  if (statusCategories.has(statusId)) return statusCategories.get(statusId);
   try {
-    const key = (await client.status(statusId))?.statusCategory?.key || null;
-    if (key) statusCategories.set(statusId, key);
-    return key;
+    return (await client.status(statusId))?.statusCategory?.key || null;
   } catch {
     return null;
   }

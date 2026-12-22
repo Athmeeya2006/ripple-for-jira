@@ -170,9 +170,9 @@ export const resolverDefs = {
     if (!(await client.isAdmin())) throw new JiraError(403, 'Only Jira admins can load demo data.', null, { friendly: true });
     const today = deps.today;
     if (payload?.step === 'versions') return seedVersions(client, payload.mapping, today);
-    if (payload.step === 'issues') return seedIssues(client, payload.state, today);
-    if (payload.step === 'links') return seedLinks(client, payload.state);
-    if (payload.step === 'statuses') return seedStatuses(client, payload.state);
+    if (payload?.step === 'issues') return seedIssues(client, payload.state, today);
+    if (payload?.step === 'links') return seedLinks(client, payload.state);
+    if (payload?.step === 'statuses') return seedStatuses(client, payload.state);
     throw new JiraError(400, `Unknown step ${payload?.step}`, null, { friendly: true });
   },
 };
