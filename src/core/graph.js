@@ -89,15 +89,19 @@ export class DependencyGraph {
       const explicitDependents = new Map([...this.dependents].map(([k, v]) => [k, new Set(v)]));
       // Does `from` reach `to` through explicit links? Then an inherited edge to -> from
       // would invent a loop (the epic's blocker itself waits on this story).
+      // Each issue's downstream set is worked out once and reused.
+      const downstreamOf = new Map();
       const reaches = (from, to) => {
-        const stack = [from];
-        const seen = new Set([from]);
-        while (stack.length) {
-          const k = stack.pop();
-          if (k === to) return true;
-          for (const d of explicitDependents.get(k) || []) if (!seen.has(d)) { seen.add(d); stack.push(d); }
+        if (!downstreamOf.has(from)) {
+          const stack = [from];
+          const seen = new Set([from]);
+          while (stack.length) {
+            const k = stack.pop();
+            for (const d of explicitDependents.get(k) || []) if (!seen.has(d)) { seen.add(d); stack.push(d); }
+          }
+          downstreamOf.set(from, seen);
         }
-        return false;
+        return downstreamOf.get(from).has(to);
       };
       for (const node of this.nodes.values()) {
         const parent = node.parentKey;
