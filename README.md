@@ -50,6 +50,14 @@ Payments and Mobile teams whose work waits on it hear nothing, and usually find 
 release meeting. Dependency views draw lines, but they don't recalculate dates or tell anyone.
 And "18 of 20 issues done" says how much is finished, not whether a release is safe.
 
+
+Jira users have asked for this since 2005
+([JRACLOUD-8514](https://jira.atlassian.com/browse/JRACLOUD-8514), still "Gathering Interest";
+[JRACLOUD-10930](https://jira.atlassian.com/browse/JRACLOUD-10930);
+[JRACLOUD-2698](https://jira.atlassian.com/browse/JRACLOUD-2698), 921 votes), and Atlassian's
+[State of Teams 2026](https://www.atlassian.com/blog/state-of-teams-2026) finds 87% of knowledge
+workers lack the time or capacity to coordinate.
+
 ## What Ripple does
 
 ### 1. Forecast on every issue (issue context panel)
