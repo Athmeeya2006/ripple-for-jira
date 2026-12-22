@@ -47,9 +47,9 @@ Jira already knows when work slips. It just doesn't tell the right people.
 
 When a Platform task's due date moves, Jira notifies its assignee, reporter and watchers. The
 Payments and Mobile teams whose work waits on it hear nothing, and usually find out in the
-release meeting. Dependency views draw lines, but they don't recalculate dates or tell anyone.
+release meeting. Jira Plans and dependency apps can reschedule a plan, but only for whoever
+opens it: nobody on the waiting team is told.
 And "18 of 20 issues done" says how much is finished, not whether a release is safe.
-
 
 Jira users have asked for this since 2005
 ([JRACLOUD-8514](https://jira.atlassian.com/browse/JRACLOUD-8514), still "Gathering Interest";
