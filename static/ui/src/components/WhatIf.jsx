@@ -10,7 +10,7 @@ export function SlipSlider({ value, onChange, max = 20, issueKey }) {
   const id = `slip-${issueKey}`;
   return (
     <div className="r-stack-tight">
-      <div className="r-row r-between">
+      <div className="r-row r-between r-wrap">
         <label htmlFor={id} className="r-h4">What if {issueKey} slips?</label>
         <span className="r-whatif-value" aria-hidden>{value === 0 ? 'No slip' : `+${workdays(value)}`}</span>
       </div>
@@ -25,7 +25,7 @@ export function SlipSlider({ value, onChange, max = 20, issueKey }) {
       />
       <div className="r-scale r-small r-subtlest" aria-hidden>
         {[0, 5, 10, 15, 20].filter((d) => d <= max).map((d) => (
-          <span key={d} style={{ left: `${(d / max) * 100}%` }}>{d === 0 ? 'Now' : `${d / 5} wk`}</span>
+          <span key={d} className={d === 0 || d === max ? 'end' : 'mid'} style={{ left: `${(d / max) * 100}%` }}>{d === 0 ? 'Now' : `${d / 5} wk`}</span>
         ))}
       </div>
     </div>

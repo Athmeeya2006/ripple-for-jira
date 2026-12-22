@@ -254,3 +254,10 @@ p { margin: 0; }
 /* Collapsible explanations. */
 .r-disclosure > summary { cursor: pointer; list-style-position: inside; margin-bottom: var(--ds-space-100, 8px); }
 .r-disclosure[open] > summary { margin-bottom: var(--ds-space-150, 12px); }
+
+/* Narrow Jira side panels: keep the slider scale and its heading readable. */
+.r-whatif-value { white-space: nowrap; }
+@media (max-width: 300px) {
+  .r-scale > span.mid { display: none; }
+  .r-whatif-value { font-size: 14px; }
+}

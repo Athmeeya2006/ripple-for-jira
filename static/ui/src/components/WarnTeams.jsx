@@ -70,10 +70,10 @@ export default function WarnTeams({ issueKey, slip, today, siteUrl }) {
       <strong>Post an early warning on {plural(warned.length, 'issue')}?</strong>
       <ul className="r-list compact">
         {warned.map((w) => (
-          <li key={w.key} className="r-row r-between">
-            <span className="r-ellipsis"><IssueRef issue={{ key: w.key, summary: w.summary }} showType={false} siteUrl={siteUrl} /></span>
-            <span className="r-small r-muted r-none">
-              misses {shortDate(w.missedDate || w.needBy, today)}{w.noticeDays ? ` · ${workdays(w.noticeDays)} of notice` : ''}
+          <li key={w.key} className="r-stack-tight">
+            <IssueRef issue={{ key: w.key, summary: w.summary }} showType={false} siteUrl={siteUrl} />
+            <span className="r-small r-muted">
+              Misses {shortDate(w.missedDate || w.needBy, today)}{w.noticeDays ? ` · ${workdays(w.noticeDays)} of notice` : ''}
             </span>
           </li>
         ))}
