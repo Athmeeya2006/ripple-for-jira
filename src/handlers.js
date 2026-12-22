@@ -93,7 +93,7 @@ export const resolverDefs = {
   async releaseReadiness({ payload, context }, deps) {
     const settings = await getSettings(deps.store);
     return svc.getReleaseReadiness({
-      client: deps.userJira(), settings, versionId: payload.versionId, today: deps.today,
+      client: deps.userJira(), settings, versionId: payload?.versionId, today: deps.today,
       requestGraph: deps.userGraph?.(), cloudId: contextKeys(context).cloudId, store: deps.store,
     });
   },
@@ -105,7 +105,7 @@ export const resolverDefs = {
     const settings = await getSettings(deps.store);
     const client = deps.userJira();
     const me = await client.myself();
-    return svc.saveDecision({ store: deps.store, client, settings, versionId: payload.versionId, decision: payload.decision, note: payload.note, user: { accountId: me.accountId || contextKeys(context).accountId, displayName: me.displayName }, today: deps.today });
+    return svc.saveDecision({ store: deps.store, client, settings, versionId: payload?.versionId, decision: payload?.decision, note: payload?.note, user: { accountId: me.accountId || contextKeys(context).accountId, displayName: me.displayName }, today: deps.today });
   },
   async decisions({ payload }, deps) {
     const client = deps.userJira();
@@ -141,7 +141,7 @@ export const resolverDefs = {
   },
   async saveSettings({ payload }, deps) {
     if (!(await deps.userJira().isAdmin())) throw new JiraError(403, 'Only Jira admins can change Ripple settings.', null, { friendly: true });
-    return saveSettings(deps.store, payload.settings);
+    return saveSettings(deps.store, payload?.settings || {});
   },
   /** The issue panel's "Warn the teams": preview with dryRun, then post. Runs as the person. */
   async warnTeams({ payload, context }, deps) {
@@ -154,6 +154,7 @@ export const resolverDefs = {
       shiftDays: payload?.slipDays,
       note: typeof payload?.note === 'string' && payload.note.trim() ? payload.note.trim().slice(0, 500) : undefined,
       dryRun: Boolean(payload?.dryRun),
+      trigger: 'panel',
       sender: me ? { accountId: me.accountId, displayName: me.displayName } : null,
     });
   },
@@ -168,11 +169,11 @@ export const resolverDefs = {
     const client = deps.userJira();
     if (!(await client.isAdmin())) throw new JiraError(403, 'Only Jira admins can load demo data.', null, { friendly: true });
     const today = deps.today;
-    if (payload.step === 'versions') return seedVersions(client, payload.mapping, today);
+    if (payload?.step === 'versions') return seedVersions(client, payload.mapping, today);
     if (payload.step === 'issues') return seedIssues(client, payload.state, today);
     if (payload.step === 'links') return seedLinks(client, payload.state);
     if (payload.step === 'statuses') return seedStatuses(client, payload.state);
-    throw new Error(`Unknown step ${payload.step}`);
+    throw new JiraError(400, `Unknown step ${payload?.step}`, null, { friendly: true });
   },
 };
 
@@ -195,6 +196,27 @@ function actionInput(payload, name) {
   return typeof v === 'string' ? v.trim() : v;
 }
 
+/** An issue key from what a person (or Rovo) typed: "PAY-3", "pay-3" or a pasted browse URL. */
+export function issueKeyFrom(value) {
+  if (typeof value !== 'string') return null;
+  const m = /([A-Za-z][A-Za-z0-9_]*-\d+)/.exec(value.trim());
+  return m ? m[1].toUpperCase() : null;
+}
+
+/** Jira answers a key it doesn't know (or the person can't see) with 400 or 404. */
+async function forProject(projectKey, run) {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof JiraError && [400, 404].includes(error.status) && !error.friendly) {
+      return { found: false, summary: `I can't find a project with the key "${projectKey}" that you can see. Use the project's key (for example PAY), not its name.` };
+    }
+    throw error;
+  }
+}
+
+const NEED_ISSUE = { found: false, summary: 'Which issue? Give me its key, for example PAY-3, or ask from the issue itself.' };
+
 /** Teamwork Graph access for a Rovo action: the user's graph, and the site's cloud id. */
 export function graphAccess(payload, deps) {
   const fromInstall = /site\/([0-9a-f-]+)/i.exec(String(deps.installContext || payload?.context?.installContext || ''))?.[1];
@@ -204,32 +226,38 @@ export function graphAccess(payload, deps) {
 
 export const actionDefs = {
   async slipImpact(payload, deps) {
+    const issueKey = issueKeyFrom(actionInput(payload, 'issueKey')) || payload?.context?.jira?.issueKey;
+    if (!issueKey) return NEED_ISSUE;
     const settings = await getSettings(deps.store);
-    return svc.whatIf({ client: deps.userJira(), settings, issueKey: actionInput(payload, 'issueKey') || payload?.context?.jira?.issueKey, shiftDays: actionInput(payload, 'slipDays'), newDate: actionInput(payload, 'newDate'), today: deps.today, ...graphAccess(payload, deps) });
+    return svc.whatIf({ client: deps.userJira(), settings, issueKey, shiftDays: actionInput(payload, 'slipDays'), newDate: actionInput(payload, 'newDate'), today: deps.today, ...graphAccess(payload, deps) });
   },
   async dependencyChain(payload, deps) {
+    const issueKey = issueKeyFrom(actionInput(payload, 'issueKey')) || payload?.context?.jira?.issueKey;
+    if (!issueKey) return NEED_ISSUE;
     const settings = await getSettings(deps.store);
-    return svc.describeDependencies({ client: deps.userJira(), settings, issueKey: actionInput(payload, 'issueKey') || payload?.context?.jira?.issueKey, today: deps.today });
+    return svc.describeDependencies({ client: deps.userJira(), settings, issueKey, today: deps.today });
   },
   async releaseReadiness(payload, deps) {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project (for example PAY) and, if you like, which release.' };
-    return svc.readinessSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today, ...graphAccess(payload, deps) });
+    return forProject(projectKey, () => svc.readinessSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today, ...graphAccess(payload, deps) }));
   },
   async rescuePlan(payload, deps) {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project the release is in, for example APP.' };
-    return svc.rescueSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today });
+    return forProject(projectKey, () => svc.rescueSummary({ client: deps.userJira(), settings, projectKey, versionName: actionInput(payload, 'versionName'), today: deps.today }));
   },
   async warnTeams(payload, deps) {
+    const issueKey = issueKeyFrom(actionInput(payload, 'issueKey')) || payload?.context?.jira?.issueKey;
+    if (!issueKey) return NEED_ISSUE;
     const settings = await getSettings(deps.store);
     const client = deps.userJira();
     const me = await client.myself().catch(() => null);
     return svc.warnAffectedTeams({
       client, store: deps.store, settings, today: deps.today,
-      issueKey: actionInput(payload, 'issueKey') || payload?.context?.jira?.issueKey,
+      issueKey, trigger: 'rovo',
       shiftDays: actionInput(payload, 'slipDays'), newDate: actionInput(payload, 'newDate'), note: actionInput(payload, 'note'),
       sender: me ? { accountId: me.accountId, displayName: me.displayName } : null,
     });
@@ -238,7 +266,7 @@ export const actionDefs = {
     const settings = await getSettings(deps.store);
     const projectKey = actionInput(payload, 'projectKey') || payload?.context?.jira?.projectKey;
     if (!projectKey) return { found: false, summary: 'Tell me which Jira project to look at, for example PAY.' };
-    return svc.atRiskSummary({ client: deps.userJira(), settings, projectKey, today: deps.today });
+    return forProject(projectKey, () => svc.atRiskSummary({ client: deps.userJira(), settings, projectKey, today: deps.today }));
   },
 };
 

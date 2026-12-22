@@ -77,7 +77,7 @@ export function evaluateRelease(input, options = {}) {
       status: late.length ? 'fail' : 'pass',
       summary: late.length
         ? `${late.length} issue${late.length === 1 ? '' : 's'} will land after ${releaseDate}, up to ${late[0].daysLate} working day${late[0].daysLate === 1 ? '' : 's'} late.`
-        : open.length ? `All ${open.length} open issues are forecast to land by ${releaseDate}.` : 'Nothing left open.',
+        : open.length === 1 ? `The 1 open issue is forecast to land by ${releaseDate}.` : open.length ? `All ${open.length} open issues are forecast to land by ${releaseDate}.` : 'Nothing left open.',
       items: late,
     });
   }
@@ -87,6 +87,8 @@ export function evaluateRelease(input, options = {}) {
   for (const n of open) {
     for (const b of graph.blockers.get(n.key) || []) {
       if (versionKeySet.has(b)) continue;
+      // An epic's own stories are its breakdown, not something it waits on.
+      if (graph.edgeKind(b, n.key) === 'rollup') continue;
       const blocker = graph.get(b);
       if (!blocker || isDone(blocker)) continue;
       const fc = forecast.get(b);
@@ -105,7 +107,7 @@ export function evaluateRelease(input, options = {}) {
   const externalProjects = [...new Set(external.map((e) => e.blockerProject))];
   add({
     id: 'external',
-    title: 'Dependencies on other teams are on track',
+    title: 'Dependencies outside this release are on track',
     status: external.some((e) => releaseDate && e.blockerFinish && e.blockerFinish > releaseDate) ? 'fail'
       : external.length ? 'warn' : 'pass',
     summary: external.length
@@ -221,7 +223,10 @@ export function evaluateRelease(input, options = {}) {
   });
 
   // 10. Loops can never be scheduled.
-  const loops = issues.filter((n) => forecast.get(n.key)?.inCycle).map((n) => item(n, { reason: 'Part of a dependency loop: it waits on something that waits on it.' }));
+  // A loop only blocks scheduling while at least two of its issues are open: one
+  // done issue in it (a double-linked pair, say) breaks the wait.
+  const liveLoop = new Set(graph.order().cycles.filter((c) => c.filter((k) => graph.get(k) && !isDone(graph.get(k))).length >= 2).flat());
+  const loops = open.filter((n) => liveLoop.has(n.key)).map((n) => item(n, { reason: 'Part of a dependency loop: it waits on something that waits on it.' }));
   if (loops.length) {
     add({ id: 'loops', title: 'No dependency loops', status: 'fail', gate: true, summary: `${loops.length} issue${loops.length === 1 ? ' is' : 's are'} in a dependency loop.`, items: loops });
   }

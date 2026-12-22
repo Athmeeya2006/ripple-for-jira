@@ -1,5 +1,7 @@
 # Ripple for Jira
 
+[![tests](https://github.com/Athmeeya2006/ripple-for-jira/actions/workflows/test.yml/badge.svg)](https://github.com/Athmeeya2006/ripple-for-jira/actions/workflows/test.yml)
+
 **See who your slip hits, before it hits them.**
 
 Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) (Apps for Software Teams).
@@ -14,10 +16,13 @@ Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com/) (Apps f
 
 | A slip, before it happens | …and when it does |
 |---|---|
-| ![What-if slider on an issue](docs/images/01-issue-panel-what-if.png) | ![Slip log: how much warning each team got](docs/images/13-slip-log-lead-time.png) |
-| ![Impact map: the delay travelling across teams](docs/images/02-impact-map.png) | ![Release go/no-go with a tested rescue plan](docs/images/04-release-check-rescue-goals.png) |
+| ![What-if slider on an issue](docs/images/01-what-if.png) | ![Slip log: how much warning each team got](docs/images/04-slip-log.png) |
+| ![Impact map: the delay travelling across teams](docs/images/02-impact-map.png) | ![Release go/no-go with a tested rescue plan](docs/images/03-release-check.png) |
 
-<sub>Screenshots use the demo data in a local preview of the app.</sub>
+<sub>Screenshots use the demo data in a local preview of the app, which runs Ripple's real
+server code against an in-memory Jira. Every screen has also been run on a Jira Cloud site.</sub>
+
+**Run the tests:** `npm ci && npm test` (Node 22+). They also run on every push (badge above).
 
 Ripple is an Atlassian Forge app for Jira. It reads the dependency links your teams already
 create ("blocks" / "is blocked by"), forecasts every linked issue across projects, and:
@@ -36,8 +41,8 @@ create ("blocks" / "is blocked by"), forecasts every linked issue across project
 - answers "what if PLAT-12 slips a week?", "can we ship 3.0?" and "how do we get 3.0 back on
   time?" in Rovo, and through MCP.
 
-Ripple runs entirely on Atlassian. It calls no outside services and stores only its own
-settings, the go/no-go decisions you record, and which alerts it has sent.
+Ripple runs entirely on Atlassian. Its code calls no outside services, and it stores only its
+settings, the go/no-go decisions you record, and a 90-day log of the alerts it has sent.
 
 ---
 
@@ -139,8 +144,8 @@ other teams are waiting on, and the verdict on its next release.
 - **Ripple agent** with six actions: slip impact, dependency chain, release readiness,
   rescue plan, at-risk work, and **warn affected teams**. The last one acts: told "PLAT-1 will
   slip a week, warn the teams", it posts an early warning, in your name, on each other team's
-  issue the slip would make late. Rovo asks you to confirm first, and it never posts twice for
-  the same forecast.
+  issue the slip would make late. Rovo asks you to confirm first, and it posts at most one
+  warning per pair of issues per day.
 - **Slip triage skill**: a reusable procedure that analyses a slip, finds the cheapest fix, and
   drafts a note to the affected teams.
 - **MCP**: the five read-only actions are exposed as MCP tools (`rovo:mcp`), so any MCP client
@@ -210,8 +215,8 @@ in the screen.
 Teamwork Graph is queried with the curated `jiraWorkItemDevelopmentArtifacts` and
 `jiraWorkItemGoals` queries.
 
-**Accessible:** every screen passes an automated WCAG 2.1 AA audit (axe-core) with no
-violations. The impact map works from the keyboard and tells screen readers each issue's state
+**Accessible:** every screen passes an automated WCAG 2.1 AA audit (axe-core, run with
+[`scripts/a11y-audit.mjs`](scripts/a11y-audit.mjs)) with no violations. The impact map works from the keyboard and tells screen readers each issue's state
 and dates.
 
 **Built for real sites:** reads that Jira answers with 429 or 503 are retried after the
@@ -245,9 +250,11 @@ test/                  node:test suites: engine, random-plan property tests, ale
 
 ## Develop
 
+Needs Node 22 or newer.
+
 ```bash
 npm install
-npm test                          # 1,136 tests, a few seconds
+npm test                          # 1,157 tests, a few seconds
 npm run coverage                  # the same, with a coverage report (98% of lines)
 npm run validate                  # checks manifest.yml offline with Atlassian's validator
 cd static/ui && npm install
@@ -268,8 +275,10 @@ themselves. The five read-only actions appear as tools.
 ## Privacy
 
 - No data leaves Atlassian: no external fetch, no remote back end.
-- Jira data is read live and never copied into storage.
-- Stored: settings, recorded decisions (with an evidence snapshot), and alert keys (kept 90 days).
+- Forecasts are computed from Jira read live; issue data isn't cached.
+- Stored: settings; recorded decisions with an evidence snapshot (until uninstall); a slip log
+  of alerts sent, with issue keys and the slipping issue's title (90 days); repeat-alert
+  markers (90 days, early warnings 2 days). Full detail in [PRIVACY.md](PRIVACY.md).
 
 ## License
 

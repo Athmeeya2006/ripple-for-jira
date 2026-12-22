@@ -261,7 +261,9 @@ export default function ReleaseDetail({ versionId, onBack }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setCopied(false);
+      // Some browsers block the clipboard inside Jira's frame: say so.
+      setCopied('failed');
+      setTimeout(() => setCopied(false), 3500);
     }
   };
 
@@ -274,8 +276,8 @@ export default function ReleaseDetail({ versionId, onBack }) {
           <span className="r-muted">{r.version.projectKey} · {s.releaseDate ? `Release ${longDate(s.releaseDate)}` : 'No release date'}</span>
         </div>
         <div className="r-row">
-          <Button onClick={copy}>{copied ? 'Copied' : 'Copy summary'}</Button>
-          <Button appearance="subtle" onClick={reload}>Check again</Button>
+          <Button onClick={copy}>{copied === 'failed' ? "Couldn't copy: your browser blocked it" : copied ? 'Copied' : 'Copy summary'}</Button>
+          <Button appearance="subtle" onClick={reload} isLoading={loading}>Check again</Button>
         </div>
       </div>
 
@@ -290,7 +292,7 @@ export default function ReleaseDetail({ versionId, onBack }) {
 
       <div className="r-metrics">
         <Metric label="Done" value={`${s.done}/${s.total}`} help={`${s.percentDone}% of issues`} />
-        <Metric label="Last issue lands" value={s.forecastFinish ? shortDate(s.forecastFinish, r.today) : '—'} tone={s.slack !== null && s.slack < 0 ? 'late' : undefined} help={s.slack === null ? 'Nothing open' : s.slack < 0 ? `${workdays(s.slack)} after the release` : `${workdays(s.slack)} before the release`} />
+        <Metric label="Last issue lands" value={s.forecastFinish ? shortDate(s.forecastFinish, r.today) : '—'} tone={s.slack !== null && s.slack < 0 ? 'late' : undefined} help={!s.forecastFinish ? 'Nothing open' : !s.releaseDate ? 'No release date to compare' : s.slack === null ? '' : s.slack < 0 ? `${workdays(s.slack)} after the release` : s.slack === 0 ? 'On the release date' : `${workdays(s.slack)} before the release`} />
         <Metric label="Depends on" value={s.externalProjects.length || 0} help={s.externalProjects.length ? listWords(s.externalProjects) : 'No other teams'} />
         <Metric label="Code trail" value={r.graphAvailable ? 'Linked' : '—'} help={r.graphAvailable ? 'From Teamwork Graph' : r.graphSkipped ? 'Skipped to answer in time. Reload to try again.' : 'Teamwork Graph not available'} />
       </div>

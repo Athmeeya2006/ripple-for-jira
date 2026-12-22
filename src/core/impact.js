@@ -134,7 +134,10 @@ export function groupBy(items, fn) {
 /** One plain-English paragraph a person or an agent can repeat as is. */
 export function summarizeImpact(graph, key, change, affected, releases) {
   const others = affected.filter((a) => !a.isSource);
-  const how = change.newDate ? `moves to ${change.newDate}` : `slips ${change.shiftDays} working day${change.shiftDays === 1 ? '' : 's'}`;
+  const days = Math.round(Number(change.shiftDays) || 0);
+  const how = change.newDate ? `moves to ${change.newDate}`
+    : days < 0 ? `moves ${-days} working day${days === -1 ? '' : 's'} earlier`
+      : `slips ${days} working day${days === 1 ? '' : 's'}`;
   if (!others.length) {
     return `If ${key} ${how}, nothing downstream moves. Everything waiting on it still has room.`;
   }

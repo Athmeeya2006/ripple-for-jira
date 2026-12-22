@@ -71,7 +71,7 @@ export default function GlobalPage() {
 
   return (
     <div className="r-page">
-      <PageHeader title="Release trains" subtitle="Jira releases are per project. Ripple joins releases with the same name across projects, so you can see if they can really ship together." actions={<Button onClick={reload}>Refresh</Button>} />
+      <PageHeader title="Release trains" subtitle="Jira releases are per project. Ripple joins releases with the same name across projects, so you can see if they can really ship together." actions={<Button onClick={reload} isLoading={loading}>Refresh</Button>} />
       <div className="r-two-col">
         <div className="r-stack-loose">
           {loading && !data && <Skeleton lines={6} height={18} />}
@@ -89,7 +89,7 @@ export default function GlobalPage() {
                 {data.solo.map((v) => (
                   <li key={v.id} className="r-row r-between">
                     <span>{v.name} <span className="r-subtlest">({v.projectKey})</span></span>
-                    <span className="r-row"><span className="r-small r-muted">{v.releaseDate ? shortDate(v.releaseDate, data.today) : 'No date'}</span><Button spacing="compact" appearance="subtle" onClick={() => setOpen(v.id)}>Check</Button></span>
+                    <span className="r-row"><span className="r-small r-muted">{v.releaseDate ? shortDate(v.releaseDate, data.today) : 'No date'}</span><Button spacing="compact" appearance="subtle" onClick={() => setOpen(v.id)} aria-label={`Check ${v.projectKey} ${v.name}`}>Check</Button></span>
                   </li>
                 ))}
               </ul>

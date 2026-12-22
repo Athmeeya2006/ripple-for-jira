@@ -82,7 +82,8 @@ function DemoData({ who }) {
       </div>
       {chosen.length === 3 && !ready && <p className="r-small r-danger">Pick three different projects.</p>}
       <div>
-        <Button appearance="primary" isDisabled={!ready || Boolean(progress)} onClick={run}>Load demo data</Button>
+        {/* Once loaded, don't offer it again: a second run would add a second copy of the story. */}
+        <Button appearance="primary" isDisabled={!ready || Boolean(progress) || Boolean(result)} onClick={run}>{result ? 'Demo data loaded' : 'Load demo data'}</Button>
       </div>
       {(progress || result) && (
         <ol className="r-steps" aria-live="polite">
@@ -108,8 +109,8 @@ function DemoData({ who }) {
       {result && (
         <SectionMessage appearance="success" title="Demo data is ready">
           <div className="r-stack-tight">
-            <p>Open <a href={`/browse/${slipKey}`} onClick={(e) => openIssue(slipKey, e)}>{slipKey}</a>. Ripple's panel on the right shows who waits on it. Try the "What if it slips?" slider.</p>
-            <p>Then change {slipKey}'s due date to two weeks later. Within a few seconds Ripple comments on every issue in the other teams that goes late.</p>
+            <p>Open <a href={`/browse/${slipKey}`} onClick={(e) => openIssue(slipKey, e)}>{slipKey}</a>. Ripple's panel on the right shows who waits on it. Try the "What if it slips?" slider in that panel.</p>
+            <p>Then change {slipKey}'s due date to two weeks later. Within a few seconds Ripple comments on every issue in the other teams that goes late (while slip alerts are on in Settings).</p>
             <p className="r-small r-subtlest">Find everything later with the search <span className="r-mono">{result.jql}</span></p>
           </div>
         </SectionMessage>
@@ -118,7 +119,7 @@ function DemoData({ who }) {
   );
 }
 
-function LinkTypes({ settings, onChange }) {
+function LinkTypes({ settings, onChange, disabled }) {
   const { loading, data, error, reload } = useResolver('linkTypes', {}, 'linkTypes');
   if (loading && !data) return <Skeleton lines={3} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
@@ -144,6 +145,7 @@ function LinkTypes({ settings, onChange }) {
                   aria-label={`How Ripple treats ${t.name}`}
                   options={choices}
                   value={choices.find((c) => c.value === current)}
+                  isDisabled={disabled}
                   onChange={(o) => onChange({ ...settings, linkTypeOverrides: { ...settings.linkTypeOverrides, [t.name]: o.value || null } })}
                   spacing="compact"
                 />
@@ -170,7 +172,7 @@ function Holidays({ value, onChange, disabled }) {
         placeholder={'2026-12-25\n2027-01-01'}
         onChange={(e) => { setText(e.target.value); onChange(parseHolidays(e.target.value).days); }}
       />
-      <span className="r-help">{bad.length ? <span className="r-danger">Not a date: {bad.slice(0, 3).join(', ')}. Use YYYY-MM-DD.</span> : `One per line, as YYYY-MM-DD. ${days.length ? `${days.length} saved.` : 'Forecasts skip these days.'}`}</span>
+      <span className="r-help">{bad.length ? <span className="r-danger">Not a date: {bad.slice(0, 3).join(', ')}. Use YYYY-MM-DD.</span> : `One per line, as YYYY-MM-DD. ${days.length ? `${days.length} holiday${days.length === 1 ? '' : 's'}. Save to apply.` : 'Forecasts skip these days.'}`}</span>
     </div>
   );
 }
@@ -225,7 +227,7 @@ function Settings({ who }) {
           <div className="r-field" style={{ width: 220 }}>
             <label className="r-label" htmlFor="tight">Tight when buffer is at most</label>
             <Textfield id="tight" type="number" min={0} max={10} value={draft.tightThresholdDays} onChange={(e) => set({ tightThresholdDays: Number(e.target.value) })} isDisabled={disabled} elemAfterInput={<span className="r-small r-subtlest" style={{ paddingRight: 8 }}>days</span>} />
-            <span className="r-help">Issues with less buffer than this show as Tight.</span>
+            <span className="r-help">Issues with this many working days of buffer, or fewer, show as Tight.</span>
           </div>
         </div>
         <Holidays value={draft.holidays} onChange={(holidays) => set({ holidays })} disabled={disabled} />
@@ -271,7 +273,7 @@ function Settings({ who }) {
       <section className="r-stack">
         <h2 className="r-h3">Dependency links</h2>
         <p className="r-small r-muted">Ripple reads the wording of each link type to tell which side waits. Change it here if your site uses its own link types.</p>
-        <LinkTypes settings={draft} onChange={(d) => !disabled && setDraft(d)} />
+        <LinkTypes settings={draft} onChange={(d) => !disabled && setDraft(d)} disabled={disabled} />
       </section>
 
       {saveError && <SectionMessage appearance="error" title="We couldn't save"><p>{saveError.message}</p></SectionMessage>}

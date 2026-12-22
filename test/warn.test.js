@@ -133,7 +133,7 @@ describe('the Rovo action', () => {
     const deps = () => ({ userJira: () => client, appJira: () => client, store, today: TODAY });
     const r = await safeAction(actionDefs.warnTeams, deps)({});
     assert.equal(r.found, false);
-    assert.match(r.summary, /couldn't answer/);
+    assert.match(r.summary, /Which issue\?/);
   });
 });
 

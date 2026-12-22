@@ -38,7 +38,7 @@ function earliestRelease(node) {
 /** Working days of work left on an issue. */
 export function remainingDays(node, settings = DEFAULT_FORECAST_SETTINGS) {
   if (isDone(node)) return 0;
-  if (Number.isFinite(node.remainingDays) && node.remainingDays > 0) return Math.ceil(node.remainingDays);
+  if (Number.isFinite(node.remainingDays) && node.remainingDays >= 0) return Math.max(1, Math.ceil(node.remainingDays));
   const total = Number.isFinite(node.estimateDays) && node.estimateDays > 0 ? node.estimateDays : settings.defaultEstimateDays;
   const left = node.status?.category === 'indeterminate' ? total / 2 : total;
   return Math.max(1, Math.ceil(left));
@@ -59,7 +59,9 @@ export function computeForecast(graph, options = {}) {
   // Forward pass: earliest finish.
   for (const key of keys) {
     const node = graph.get(key);
-    const remaining = remainingDays(node, settings);
+    // A parent (epic) with open children is a container: its work is theirs.
+    const container = !isDone(node) && [...(graph.blockers.get(key) || [])].some((b) => graph.edgeKind(b, key) === 'rollup' && graph.get(b) && !isDone(graph.get(b)));
+    const remaining = container ? 0 : remainingDays(node, settings);
     const entry = {
       key,
       remaining,
@@ -93,6 +95,10 @@ export function computeForecast(graph, options = {}) {
       // Overdue means the promised day itself has gone by.
       entry.overdue = (override.shiftDays ? commitment : promised) < today;
       ownFinish = maxDay(commitment, addWorkdays(today, 0, workdays));
+    } else if (container) {
+      // No date of its own: it finishes when its children do (the rollup edges below).
+      commitmentSource = 'children';
+      ownFinish = addWorkdays(today, override.shiftDays || 0, workdays);
     } else {
       entry.unplanned = true;
       entry.lowConfidence = true;

@@ -14,7 +14,7 @@ export default function ImpactGraph({ graph, forecast, before, focusKey, sourceK
     return a && b ? workdaysBetween(b, a, workdays) : 0;
   };
   const changed = new Set(layout.nodes.filter((n) => delta(n.key) > 0).map((n) => n.key));
-  const ariaSummary = label || `Dependency map with ${layout.nodes.length} issues. ${[...changed].length ? `${changed.size} issues move later.` : ''}`;
+  const ariaSummary = label || `Dependency map with ${layout.nodes.length} issues. ${changed.size ? `${changed.size} issue${changed.size === 1 ? ' moves' : 's move'} later.` : ''}`;
 
   return (
     <div className="r-graph" role="group" aria-label={ariaSummary}>
@@ -48,7 +48,7 @@ export default function ImpactGraph({ graph, forecast, before, focusKey, sourceK
             ? 'Done'
             : `${fc.finish ? shortDate(fc.finish, today) : '—'}${fc.needBy && fc.needBySource?.kind !== 'due' ? ` · need ${shortDate(fc.needBy, today)}` : fc.needBy ? ` · due ${shortDate(fc.needBy, today)}` : ''}`;
           // The card's name is its own text; the full summary and dates are its description.
-          const aria = `${node.summary}. ${node.project?.name ? `${node.project.name}. ` : ''}${STATE_LABEL[state] || state}. Forecast ${fc.finish || 'unknown'}${fc.needBy ? `, needed by ${fc.needBy}` : ''}${d > 0 ? `. Moves ${d} working days later` : ''}.`;
+          const aria = `${node.summary}. ${node.project?.name ? `${node.project.name}. ` : ''}${STATE_LABEL[state] || state}. Forecast ${fc.finish || 'unknown'}${fc.needBy ? `, needed by ${fc.needBy}` : ''}${d > 0 ? `. Moves ${d} working day${d === 1 ? '' : 's'} later` : ''}.`;
           return (
             <g
               key={key}

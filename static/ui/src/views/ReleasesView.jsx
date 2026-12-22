@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import Button from '@atlaskit/button/new';
 import { useResolver } from '../hooks';
-import { Empty, ErrorState, Skeleton, VerdictLozenge } from '../components/ui';
+import { Empty, ErrorState, Skeleton, VerdictLozenge, VERDICT_LABEL } from '../components/ui';
 import ReleaseDetail from './ReleaseDetail';
 import { shortDate, plural, workdays } from '../format';
 
@@ -21,7 +21,7 @@ function Progress({ done, total }) {
 export function ReleaseCard({ v, today, onOpen }) {
   const s = v.stats;
   return (
-    <button type="button" className="r-release-card r-stack" onClick={() => onOpen(v)} aria-label={`${v.name}, ${v.verdict ? v.verdict : 'not checked'}. Open release check.`}>
+    <button type="button" className="r-release-card r-stack" onClick={() => onOpen(v)} aria-label={`${v.name}, ${v.verdict ? VERDICT_LABEL[v.verdict] || v.verdict : 'not checked yet'}. Open release check.`}>
       <div className="r-row r-between">
         <div className="r-stack-tight r-grow">
           <span className="r-h3 r-ellipsis">{v.name}</span>
@@ -65,9 +65,9 @@ export default function ReleasesView({ projectKey }) {
     <div className="r-stack">
       <div className="r-section-head">
         <h2 className="r-h3">Upcoming releases</h2>
-        <Button appearance="subtle" onClick={reload}>Refresh</Button>
+        <Button appearance="subtle" onClick={reload} isLoading={loading}>Refresh</Button>
       </div>
-      <p className="r-muted r-small">{plural(data.versions.length, 'unreleased version')}. Ripple checks the next three. Open any release for the full go/no-go check.</p>
+      <p className="r-muted r-small">{plural(data.versions.length, 'upcoming release')}. Ripple checks the next three. Open any release for the full go/no-go check.</p>
       <div className="r-grid-2">
         {data.versions.map((v) => <ReleaseCard key={v.id} v={v} today={data.today} onOpen={setOpen} />)}
       </div>

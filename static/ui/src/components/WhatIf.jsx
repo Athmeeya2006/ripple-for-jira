@@ -52,7 +52,7 @@ export function SlipResult({ result, today, limit = 6, siteUrl, onMore }) {
       <div className={`r-result-line ${late.length ? 'bad' : 'ok'}`}>
         {late.length
           ? <><strong>{plural(late.length, 'issue')}</strong> in {listWords(teams)} would go late.</>
-          : <>{plural(others.length, 'issue')} move later, but all still fit their dates.</>}
+          : others.length === 1 ? <>1 issue moves later, but it still fits its date.</> : <>{plural(others.length, 'issue')} move later, but all still fit their dates.</>}
         {releases.length > 0 && <> {releases.length === 1 ? 'Release' : 'Releases'} {listWords(releases.map((r) => `${r.name} (${r.projectKey})`))} would miss {releases.length === 1 ? 'its date' : 'their dates'}.</>}
         {goals.length > 0 && <> It puts {goals.length === 1 ? 'the goal' : 'the goals'} {listWords(goals.map((g) => `"${g.name}"`))} at risk.</>}
       </div>

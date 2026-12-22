@@ -71,7 +71,9 @@ export class DependencyGraph {
     const add = (from, to, linkType, kind) => {
       if (!this.nodes.has(from) || !this.nodes.has(to) || from === to) return;
       const id = `${from}>${to}`;
-      if (this.edgeKinds.has(id) && this.edgeKinds.get(id) === 'link') return; // an explicit link wins
+      // An explicit link beats a parent/child rollup, which beats an inherited edge.
+      const rank = { link: 3, rollup: 2, inherited: 1 };
+      if (this.edgeKinds.has(id) && rank[this.edgeKinds.get(id)] >= rank[kind]) return;
       this.blockers.get(to).add(from);
       this.dependents.get(from).add(to);
       this.edgeTypes.set(id, linkType);
@@ -84,6 +86,19 @@ export class DependencyGraph {
       // Work breakdown: a parent (an epic) can't finish before its children,
       // and whatever blocks the parent blocks the work inside it.
       const explicitBlockers = new Map([...this.blockers].map(([k, v]) => [k, new Set(v)]));
+      const explicitDependents = new Map([...this.dependents].map(([k, v]) => [k, new Set(v)]));
+      // Does `from` reach `to` through explicit links? Then an inherited edge to -> from
+      // would invent a loop (the epic's blocker itself waits on this story).
+      const reaches = (from, to) => {
+        const stack = [from];
+        const seen = new Set([from]);
+        while (stack.length) {
+          const k = stack.pop();
+          if (k === to) return true;
+          for (const d of explicitDependents.get(k) || []) if (!seen.has(d)) { seen.add(d); stack.push(d); }
+        }
+        return false;
+      };
       for (const node of this.nodes.values()) {
         const parent = node.parentKey;
         if (!parent || !this.nodes.has(parent) || parent === node.key) continue;
@@ -96,7 +111,7 @@ export class DependencyGraph {
           ancestors.push(a);
         }
         for (const a of ancestors) {
-          for (const b of explicitBlockers.get(a) || []) if (!seen.has(b)) add(b, node.key, 'Parent', 'inherited');
+          for (const b of explicitBlockers.get(a) || []) if (!seen.has(b) && !reaches(node.key, b)) add(b, node.key, 'Parent', 'inherited');
         }
       }
     }

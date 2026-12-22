@@ -61,6 +61,9 @@ export function normalizeIssue(raw, fieldMap = {}, settings = {}) {
   let remainingDays = null;
   if (Number.isFinite(f.timeoriginalestimate) && f.timeoriginalestimate > 0) estimateDays = f.timeoriginalestimate / 3600 / hoursPerDay;
   if (Number.isFinite(f.timeestimate) && f.timeestimate > 0) remainingDays = f.timeestimate / 3600 / hoursPerDay;
+  // Jira sets the remaining estimate to 0 once the logged time reaches the estimate:
+  // that means "nearly done", not "unknown".
+  else if (f.timeestimate === 0 && estimateDays !== null) remainingDays = 0;
   const points = fieldMap.storyPoints ? f[fieldMap.storyPoints] : null;
   if (estimateDays === null && Number.isFinite(points) && points > 0) estimateDays = points / pointsPerDay;
   const team = fieldMap.team ? f[fieldMap.team] : null;

@@ -10,7 +10,7 @@ import { describeRescueOption, issueRescue } from './core/rescue.js';
 import { buildRadar, briefIssue } from './core/radar.js';
 import { alertKey, missedDate, buildHeadsUpComment, buildNewBlockerComment, buildRecoveryComment, buildSlipComment } from './core/notify.js';
 import { addWorkdays, makeCalendar, toDay, todayUtc, workdaysBetween } from './core/dates.js';
-import { assertIssueKey, assertProjectKey, jqlString, mapLimit } from './jira/client.js';
+import { JiraError, assertIssueKey, assertProjectKey, mapLimit } from './jira/client.js';
 import { loadIssueGraph, loadNeighbourhood, loadProjectGraph, loadReleaseTrains, loadUpcomingVersions, loadVersionContext, loadFieldMap } from './jira/loaders.js';
 import { fetchDevArtifacts } from './twg/devArtifacts.js';
 import { describeGoal, fetchGoals, goalsAtRisk } from './twg/goals.js';
@@ -31,6 +31,7 @@ export const ACTION_BUDGET_MS = 10000;
 export const SCREEN_HARD_STOP_MS = 20000;
 export const TWG_MIN_MS = 3000;
 const screenDeadline = () => Date.now() + SCREEN_BUDGET_MS;
+const eventDeadline = () => Date.now() + EVENT_BUDGET_MS;
 
 /** What withTimeout gives when the time ran out (so callers can tell "slow" from "none"). */
 export const TIMED_OUT = Symbol('timed out');
@@ -64,7 +65,6 @@ async function goalsFor({ requestGraph, cloudId, graph, forecast, keys, releaseD
     return null;
   }
 }
-const eventDeadline = () => Date.now() + EVENT_BUDGET_MS;
 
 async function siteUrlOf(client) {
   try {
@@ -97,8 +97,8 @@ export function pickForecastSettings(settings) {
 }
 
 /** Text answers for Rovo and MCP: "what is this waiting on?" */
-export async function describeDependencies({ client, settings, today = todayUtc(), issueKey }) {
-  const { graph, truncated } = await loadIssueGraph(client, issueKey, { settings, deadline: screenDeadline() });
+export async function describeDependencies({ client, settings, today = todayUtc(), issueKey, clock = Date.now }) {
+  const { graph, truncated } = await loadIssueGraph(client, issueKey, { settings, deadline: clock() + ACTION_BUDGET_MS, clock });
   const key = assertIssueKey(issueKey);
   const node = graph.get(key);
   if (!node) return { found: false, summary: `I can't see ${key}. It may not exist, or you may not have permission to view it.` };
@@ -136,15 +136,21 @@ export function stateWords(state) {
 }
 
 /** "What happens if X slips N days?" */
-export async function whatIf({ client, settings, today = todayUtc(), issueKey, shiftDays, newDate, requestGraph, cloudId }) {
+export async function whatIf({ client, settings, today = todayUtc(), issueKey, shiftDays, newDate, requestGraph, cloudId, clock = Date.now }) {
+  const start = clock();
   const key = assertIssueKey(issueKey);
-  const { graph } = await loadIssueGraph(client, key, { settings, deadline: screenDeadline() });
+  const date = newDate ? toDay(newDate) : null;
+  if (newDate && !date) return { found: false, summary: `"${newDate}" is not a date. Use YYYY-MM-DD, or give a number of working days.` };
+  // A Rovo action: answer inside Rovo's shorter time limit.
+  const { graph } = await loadIssueGraph(client, key, { settings, deadline: start + ACTION_BUDGET_MS, clock });
   if (!graph.get(key)) return { found: false, summary: `I can't see ${key}. It may not exist, or you may not have permission to view it.` };
-  const change = newDate ? { newDate: toDay(newDate) } : { shiftDays: Math.max(0, Math.min(60, Math.round(Number(shiftDays) || 5))) };
+  const change = date ? { newDate: date } : { shiftDays: Math.max(0, Math.min(60, Math.round(Number(shiftDays) || 5))) };
   const result = simulateSlip(graph, key, change, forecastOptions(settings, today));
   // Goals hit: linked to an issue that this slip makes late (or to its epic).
   const newlyLate = result.affected.filter((a) => a.afterState === 'late').map((a) => a.key);
-  const goals = newlyLate.length ? (await goalsFor({ requestGraph, cloudId, graph, forecast: result.after, keys: newlyLate }))?.filter((g) => g.atRisk) || null : null;
+  const goalTime = start + ACTION_BUDGET_MS + 4000 - clock();
+  const found = newlyLate.length && goalTime >= TWG_MIN_MS ? await withTimeout(goalsFor({ requestGraph, cloudId, graph, forecast: result.after, keys: newlyLate }), goalTime, null) : null;
+  const goals = found ? found.filter((g) => g.atRisk) : null;
   return {
     found: true,
     issueKey: key,
@@ -165,7 +171,8 @@ export async function whatIf({ client, settings, today = todayUtc(), issueKey, s
  * comments, their permissions), at most once a day per pair of issues, and at most
  * `alerts.maxCommentsPerSlip` comments.
  */
-export async function warnAffectedTeams({ client, store, settings, today = todayUtc(), issueKey, shiftDays, newDate, note, sender, dryRun = false, clock = Date.now }) {
+export async function warnAffectedTeams({ client, store, settings, today = todayUtc(), issueKey, shiftDays, newDate, note, sender, dryRun = false, clock = Date.now, trigger = 'rovo' }) {
+  if (!settings.alerts.enabled) return { found: true, warned: [], skipped: [], failed: [], summary: 'A Jira admin has turned off comments from Ripple (Ripple settings > Slip alerts), so it can\'t post early warnings.' };
   // Rovo and the panel both stop a call at about 25 seconds: stop posting by 18.
   const stopAt = clock() + 18000;
   const key = assertIssueKey(issueKey);
@@ -208,7 +215,7 @@ export async function warnAffectedTeams({ client, store, settings, today = today
   }
   if (!dryRun && (warned.length || failed.length)) {
     await logActivity(store, {
-      kind: 'headsUp', trigger: 'rovo', sourceKey: key, sourceSummary: source.summary, sourceProject: source.project?.key,
+      kind: 'headsUp', trigger, sourceKey: key, sourceSummary: source.summary, sourceProject: source.project?.key,
       change: change.newDate ? { kind: 'due', from: source.dueDate || null, to: change.newDate } : { kind: 'shift', days: change.shiftDays },
       by: sender ? { accountId: sender.accountId || null, displayName: sender.displayName || null } : null,
       notified: warned, recovered: [], failed, releases: releasesHit(graph, targets),
@@ -272,9 +279,9 @@ export async function getGadgetSummary({ client, settings, today = todayUtc(), p
 
 // ------------------------------------------------------------- project radar
 
-export async function getProjectRadar({ client, settings, today = todayUtc(), projectKey }) {
+export async function getProjectRadar({ client, settings, today = todayUtc(), projectKey, budgetMs = SCREEN_BUDGET_MS, clock = Date.now }) {
   const key = assertProjectKey(projectKey);
-  const { graph, truncated, scanned } = await loadProjectGraph(client, key, { settings, deadline: screenDeadline() });
+  const { graph, truncated, scanned } = await loadProjectGraph(client, key, { settings, deadline: clock() + budgetMs, clock });
   const fc = computeForecast(graph, forecastOptions(settings, today));
   const radar = buildRadar(graph, fc, { projectKey: key });
   const projects = [...new Map([...graph.nodes.values()].map((n) => [n.project?.key, n.project])).values()].filter(Boolean);
@@ -292,7 +299,7 @@ export async function getProjectRadar({ client, settings, today = todayUtc(), pr
 }
 
 export async function atRiskSummary(args) {
-  const radar = await getProjectRadar(args);
+  const radar = await getProjectRadar({ budgetMs: ACTION_BUDGET_MS, ...args });
   const lines = [];
   lines.push(`${radar.projectKey}: ${radar.counts.late} late, ${radar.counts.tight} tight, ${radar.counts.onTrack} on track (open issues with dependencies).`);
   if (radar.atRisk.length) {
@@ -445,6 +452,10 @@ export async function getReleaseTrains({ client, settings, today = todayUtc(), m
 
 export async function saveDecision({ store, client, settings, today = todayUtc(), versionId, decision, note, user }) {
   const ctx = await loadVersionContext(client, versionId, { settings, deadline: screenDeadline() });
+  // Seeing a release isn't enough to record its go/no-go: you must be able to edit its issues.
+  if (ctx.version.projectKey && !(await client.hasProjectPermission(ctx.version.projectKey, 'EDIT_ISSUES'))) {
+    throw new JiraError(403, `Only people who can edit issues in ${ctx.version.projectKey} can record a go/no-go decision.`, null, { friendly: true });
+  }
   const fc = computeForecast(ctx.graph, forecastOptions(settings, today));
   const r = evaluateRelease({ ...ctx, forecast: fc, devArtifacts: null }, { today, settings, readiness: settings.readiness });
   const snapshot = {
@@ -504,12 +515,6 @@ function releasesHit(graph, affected) {
     .map((v) => `${v.name} (${graph.get(a.key).project?.key})`)))];
 }
 
-/**
- * Work out who a change hurts (or helps) and tell them, once.
- * `baselinePatch` describes the source issue as it was before the change.
- * Slips get a warning; recoveries get a follow-up, but only on issues Ripple
- * warned before, so good news never arrives without bad news first.
- */
 /** Working days of warning before `needBy`, or null when there is no date or it has passed. */
 export function noticeBefore(today, needBy, settings = {}) {
   if (!needBy || !today) return null;
@@ -517,6 +522,12 @@ export function noticeBefore(today, needBy, settings = {}) {
   return n > 0 ? n : null;
 }
 
+/**
+ * Work out who a change hurts (or helps) and tell them, once.
+ * `baselinePatch` describes the source issue as it was before the change.
+ * Slips get a warning; recoveries get a follow-up, but only on issues Ripple
+ * warned before, so good news never arrives without bad news first.
+ */
 async function notifyDownstream({ client, store, settings, today, graph, sourceKey, baselinePatch, change, trigger }) {
   const source = graph.get(sourceKey);
   if (!source) return { notified: [], recovered: [], skipped: 'source not visible' };
@@ -552,7 +563,9 @@ async function notifyDownstream({ client, store, settings, today, graph, sourceK
     if (await wasAlerted(store, dedupe)) continue;
     // Warning lead time: working days from now until the date the issue is needed.
     const noticeDays = noticeBefore(today, missedDate(a), settings);
-    const body = buildSlipComment({ source: { key: sourceKey, summary: source.summary }, affected: { ...a, noticeDays }, change, siteUrl, mentionAssignee: settings.alerts.mentionAssignee });
+    // A comment on another project's issue doesn't name this project's sprints.
+    const shown = change?.kind === 'sprint' && target.project?.key !== source.project?.key ? { ...change, from: null, to: null } : change;
+    const body = buildSlipComment({ source: { key: sourceKey, summary: source.summary }, affected: { ...a, noticeDays }, change: shown, siteUrl, mentionAssignee: settings.alerts.mentionAssignee });
     if (!(await comment(a.key, body))) continue;
     await markAlerted(store, dedupe, { sourceKey, delayDays: a.delayDays, afterState: a.afterState });
     notified.push({ key: a.key, projectKey: target.project?.key, afterFinish: a.afterFinish, needBy: a.needBy, missedDate: missedDate(a), delayDays: a.delayDays, state: a.afterState, noticeDays });
@@ -588,10 +601,16 @@ async function notifyDownstream({ client, store, settings, today, graph, sourceK
   return { notified, recovered, quiet, failed, affected: affected.length };
 }
 
+// Status categories hardly ever change; remember them per function instance so a
+// busy site doesn't pay two reads on every status change.
+const statusCategories = new Map();
 async function statusCategory(client, statusId) {
   if (!statusId) return null;
+  if (statusCategories.has(statusId)) return statusCategories.get(statusId);
   try {
-    return (await client.status(statusId))?.statusCategory?.key || null;
+    const key = (await client.status(statusId))?.statusCategory?.key || null;
+    if (key) statusCategories.set(statusId, key);
+    return key;
   } catch {
     return null;
   }
@@ -740,20 +759,28 @@ export async function handleLinkCreated({ client, store, settings, today = today
   });
   const siteUrl = await siteUrlOf(client);
   const bf = after.get(blockerKey);
-  await client.addComment(blockedKey, buildNewBlockerComment({
+  // A comment Jira refuses (permissions, a locked issue) is recorded in the slip log
+  // like every other alert, rather than failing the whole check.
+  const failed = [];
+  try {
+    await client.addComment(blockedKey, buildNewBlockerComment({
     blocker: { key: blockerKey, finish: bf.finish, unplanned: bf.unplanned },
-    target: { key: blockedKey, assignee: target.assignee, afterFinish: a.finish, needBy: a.needBy, delayDays: delay, noticeDays: noticeBefore(today, a.needBy, settings) },
+    target: { key: blockedKey, assignee: target.assignee, afterFinish: a.finish, needBy: a.needBy, dueDate: target.dueDate || null, pastDue: Boolean(a.pushedPastDue), delayDays: delay, noticeDays: noticeBefore(today, missedDate({ needBy: a.needBy, dueDate: target.dueDate, pastDue: a.pushedPastDue }), settings) },
     others,
     siteUrl,
     mentionAssignee: settings.alerts.mentionAssignee,
-  }));
-  await markAlerted(store, dedupe, { blockerKey, delayDays: delay });
+    }));
+  } catch (e) {
+    failed.push({ key: blockedKey, status: e?.status || 0, reason: e?.status === 403 || e?.status === 401 ? 'Ripple may not comment on this issue.' : 'Jira refused the comment.' });
+  }
+  if (!failed.length) await markAlerted(store, dedupe, { blockerKey, delayDays: delay });
   await logActivity(store, {
     kind: 'newBlocker', trigger: 'link', sourceKey: blockerKey, sourceSummary: blocker.summary, sourceProject: blocker.project?.key,
-    change: { kind: 'link' }, notified: [{ key: blockedKey, projectKey: target.project?.key, afterFinish: a.finish, needBy: a.needBy, delayDays: delay, state: a.state, noticeDays: noticeBefore(today, a.needBy, settings) }],
-    recovered: [], releases: [],
+    change: { kind: 'link' },
+    notified: failed.length ? [] : [{ key: blockedKey, projectKey: target.project?.key, afterFinish: a.finish, needBy: a.needBy, delayDays: delay, state: a.state, noticeDays: noticeBefore(today, missedDate({ needBy: a.needBy, dueDate: target.dueDate, pastDue: a.pushedPastDue }), settings) }],
+    failed, recovered: [], releases: [],
   });
-  return { notified: [blockedKey], others, delay };
+  return { notified: failed.length ? [] : [blockedKey], failed, others, delay };
 }
 
 /**
@@ -769,7 +796,7 @@ export async function dailySweep({ client, store, settings, today = todayUtc(), 
   // wider window would warn the same teams again on each of those days.
   const since = addWorkdays(today, -1, makeCalendar(settings));
   const fieldMap = await loadFieldMap(client);
-  const raw = await client.search(`duedate < ${today} AND duedate >= ${since} AND statusCategory != Done ORDER BY duedate ASC`, { fields: ['summary', 'duedate', 'issuelinks', 'parent'], max: 50 });
+  const raw = await client.search(`duedate < ${today} AND duedate >= ${since} AND statusCategory != Done ORDER BY duedate ASC`, { fields: ['summary', 'duedate', 'issuelinks', 'parent'], max: 100 });
   const results = [];
   let unchecked = 0;
   for (const r of raw) {
@@ -792,4 +819,3 @@ export async function dailySweep({ client, store, settings, today = todayUtc(), 
   return { checked: raw.length, results, ...(unchecked ? { unchecked } : {}) };
 }
 
-export { jqlString };

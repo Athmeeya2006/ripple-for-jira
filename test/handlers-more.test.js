@@ -21,7 +21,8 @@ function makeDeps({ admin = true, fail } = {}) {
       if (status) return { ok: false, status, json: async () => ({ errorMessages: [`Jira says ${status}`] }), text: async () => '' };
     }
     if (p === '/rest/api/3/mypermissions') {
-      return { ok: true, status: 200, json: async () => ({}), text: async () => JSON.stringify({ permissions: { ADMINISTER: { havePermission: admin } } }) };
+      const wanted = (new URL(path, 'https://x.invalid').searchParams.get('permissions') || 'ADMINISTER').split(',');
+      return { ok: true, status: 200, json: async () => ({}), text: async () => JSON.stringify({ permissions: Object.fromEntries(wanted.map((k) => [k, { havePermission: k === 'ADMINISTER' ? admin : true }])) }) };
     }
     return original(method, path, body);
   };
@@ -378,7 +379,7 @@ describe('resolvers: admin-only actions', () => {
   test('seedStep with an unknown step is a kind error', async () => {
     const { d } = makeDeps();
     const r = await call(d, 'seedStep', { step: 'everything' });
-    assert.deepEqual(r, { ok: false, error: { status: 500, message: 'Unknown step everything' } });
+    assert.deepEqual(r, { ok: false, error: { status: 400, message: 'Unknown step everything' } });
   });
 });
 
@@ -408,7 +409,7 @@ describe('Rovo actions', () => {
     const { d } = makeDeps();
     const r = await act(d, 'dependencyChain', {});
     assert.equal(r.found, false);
-    assert.match(r.summary, /couldn't answer that/);
+    assert.match(r.summary, /Which issue\?/);
   });
 
   test('releaseReadiness and rescuePlan use the project in context', async () => {

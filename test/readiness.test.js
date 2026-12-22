@@ -114,7 +114,7 @@ test('readiness: version keys missing from the graph are left out', () => {
 // ---------------------------------------------------------------- forecast
 
 test('readiness: forecast gate passes and counts the open issues', () => {
-  assert.equal(check(evaluate(), 'forecast').summary, 'All 1 open issues are forecast to land by 2027-01-15.');
+  assert.equal(check(evaluate(), 'forecast').summary, 'The 1 open issue is forecast to land by 2027-01-15.');
 });
 
 test('readiness: an issue past the release date fails the forecast gate', () => {

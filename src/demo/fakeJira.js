@@ -192,7 +192,10 @@ export class FakeJira {
       return sp ? response(200, sp) : response(404, { errorMessages: ['No sprint'] });
     }
     if (method === 'GET' && p === '/rest/api/3/serverInfo') return response(200, { baseUrl: this.siteUrl });
-    if (method === 'GET' && p === '/rest/api/3/mypermissions') return response(200, { permissions: { ADMINISTER: { havePermission: true } } });
+    if (method === 'GET' && p === '/rest/api/3/mypermissions') {
+      const wanted = (url.searchParams.get('permissions') || 'ADMINISTER').split(',');
+      return response(200, { permissions: Object.fromEntries(wanted.map((k) => [k, { havePermission: !(this.deniedPermissions || []).includes(k) }])) });
+    }
     if (method === 'GET' && p === '/rest/api/3/issueLinkType') return response(200, { issueLinkTypes: LINK_TYPES });
     if (method === 'GET' && (m = p.match(/^\/rest\/api\/3\/issueLinkType\/(\d+)$/))) {
       const t = LINK_TYPES.find((x) => x.id === m[1]);

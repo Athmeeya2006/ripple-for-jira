@@ -107,9 +107,9 @@ export function buildNewBlockerComment({ blocker, target, others = [], siteUrl, 
   const ref = url ? inlineCard(url) : strong(blocker.key);
   const content = [
     para(...lead, text('Heads up: '), ref, text(` was just linked as a blocker of this issue. It is forecast to finish ${blocker.finish}${blocker.unplanned ? ' (it has no due date, so that is a guess)' : ''}.`)),
-    para(text(`So ${target.key} can't finish before ${target.afterFinish}${target.needBy ? `, and it's needed by ${target.needBy}` : ''}: ${target.delayDays} working day${target.delayDays === 1 ? '' : 's'} later than before.`)),
+    para(text(`So ${target.key} can't finish before ${target.afterFinish}${deadlineWords(target)}: ${target.delayDays} working day${target.delayDays === 1 ? '' : 's'} later than before.`)),
   ];
-  if (target.noticeDays > 0 && target.needBy) content.push(para(strong(`You're hearing this ${target.noticeDays} working day${target.noticeDays === 1 ? '' : 's'} before ${target.needBy}`), text(', at planning time.')));
+  if (target.noticeDays > 0 && missedDate(target)) content.push(para(strong(`You're hearing this ${target.noticeDays} working day${target.noticeDays === 1 ? '' : 's'} before ${missedDate(target)}`), text(', at planning time.')));
   if (others.length) content.push(para(text(`This also moves ${others.length === 1 ? '1 issue that waits' : `${others.length} issues that wait`} on ${target.key}: ${others.slice(0, 6).join(', ')}${others.length > 6 ? ' and more' : ''}.`)));
   content.push(para(text('You may want to agree a date with the other team now, while there is still time to plan around it.', [{ type: 'em' }])));
   content.push(para(text('Sent by Ripple', [{ type: 'em' }])));

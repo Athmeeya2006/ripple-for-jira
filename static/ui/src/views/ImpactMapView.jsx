@@ -132,7 +132,7 @@ export default function ImpactMapView({ issueKey: initialKey, initialShift = 5, 
               </div>
             ))}
           </div>
-          <p className="r-small r-subtlest">If this slip happens for real, Ripple comments on the late issues in {listWords(groups.map(([t]) => t))} so their owners hear it first.</p>
+          <p className="r-small r-subtlest">If this slip happens for real (and slip alerts are on), Ripple comments on the late issues in {listWords(groups.map(([t]) => t))} so their owners hear it first.</p>
         </section>
       )}
     </div>

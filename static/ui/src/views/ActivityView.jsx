@@ -25,13 +25,15 @@ const KIND_ICON = {
   headsUp: <WarningIcon label="" color="var(--ds-icon-warning, #e56910)" />,
 };
 
-const howOf = (change) => (change?.kind === 'shift' ? `slip ${plural(change.days, 'working day')}` : change?.to ? `finish on ${shortDate(change.to)}` : 'slip');
+// Dates in this year read without the year, like everywhere else in Ripple.
+const TODAY = new Date().toISOString().slice(0, 10);
+const howOf = (change) => (change?.kind === 'shift' ? `slip ${plural(change.days, 'working day')}` : change?.to ? `finish on ${shortDate(change.to, TODAY)}` : 'slip');
 
 function headlineOf(a) {
   if (a.kind === 'newBlocker') return <><strong>{a.sourceKey}</strong> was added as a blocker <span className="r-muted">and pushes {a.notified[0]?.key} later</span></>;
-  if (a.kind === 'headsUp') return <><strong>{a.sourceKey}</strong> may {howOf(a.change)} <span className="r-muted">{a.by?.displayName ? `${a.by.displayName} warned the teams early, from Rovo` : 'teams warned early, from Rovo'}</span></>;
-  if (a.kind === 'recovery') return <><strong>{a.sourceKey}</strong> moved back in <span className="r-muted">because {humanize(describeChange(a.change))}</span></>;
-  return <><strong>{a.sourceKey}</strong> slipped <span className="r-muted">because {humanize(describeChange(a.change))}</span></>;
+  if (a.kind === 'headsUp') return <><strong>{a.sourceKey}</strong> may {howOf(a.change)} <span className="r-muted">{`${a.by?.displayName ? `${a.by.displayName} warned the teams early` : 'Teams warned early'}${a.trigger === 'panel' ? ', from the issue panel' : a.trigger === 'rovo' ? ', from Rovo' : ''}`}</span></>;
+  if (a.kind === 'recovery') return <><strong>{a.sourceKey}</strong> moved back in <span className="r-muted">because {humanize(describeChange(a.change), TODAY)}</span></>;
+  return <><strong>{a.sourceKey}</strong> slipped <span className="r-muted">because {humanize(describeChange(a.change), TODAY)}</span></>;
 }
 
 export function activityMatches(a, projectKey) {
@@ -67,7 +69,7 @@ export function ActivityFeed({ projectKey, limit = 30, compact = false }) {
         const teams = [...new Set(notified.map((n) => n.projectKey))];
         return (
           <article key={`${a.at}-${a.sourceKey}`} className="r-feed-item">
-            <span className="r-feed-icon" aria-hidden>{KIND_ICON[kind] || KIND_ICON.slip}</span>
+            <span className={`r-feed-icon ${kind}`} aria-hidden>{KIND_ICON[kind] || KIND_ICON.slip}</span>
             <div className="r-stack-tight">
               <div className="r-row r-between r-wrap">
                 <span>{headlineOf({ ...a, notified })}</span>
@@ -78,13 +80,13 @@ export function ActivityFeed({ projectKey, limit = 30, compact = false }) {
                 <span className="r-small">Ripple told the owners of {plural(notified.length, 'issue')} in {listWords(teams)}: <KeyLinks items={notified} />{maxNotice(notified) ? <span className="r-subtlest"> · up to {plural(maxNotice(notified), 'working day')} of warning</span> : null}</span>
               )}
               {kind === 'newBlocker' && notified[0] && (
-                <span className="r-small">Ripple told the owner of <KeyLinks items={notified} />: it now lands {shortDate(notified[0].afterFinish)}{notified[0].delayDays ? `, ${plural(notified[0].delayDays, 'working day')} later` : ''}.</span>
+                <span className="r-small">Ripple told the owner of <KeyLinks items={notified} />: it now lands {shortDate(notified[0].afterFinish, TODAY)}{notified[0].delayDays ? `, ${plural(notified[0].delayDays, 'working day')} later` : ''}.</span>
               )}
               {(a.failed || []).length > 0 && (
                 <span className="r-small r-danger">Couldn't comment on {a.failed.map((f) => f.key).join(', ')}: {a.failed[0].reason} Tell {a.failed.length === 1 ? 'its owner' : 'their owners'} directly.</span>
               )}
               {recovered.length > 0 && (
-                <span className="r-small">Ripple told {plural(recovered.length, 'team')} they are back on track: <KeyLinks items={recovered} /></span>
+                <span className="r-small">Ripple told the owners of {plural(recovered.length, 'issue')} they are back on track: <KeyLinks items={recovered} /></span>
               )}
               {a.releases?.length > 0 && <span className="r-small r-danger">Releases now at risk: {listWords(a.releases)}</span>}
               {a.trigger === 'sweep' && <span className="r-tag" style={{ width: 'fit-content' }}>Found by the daily check</span>}
@@ -92,7 +94,7 @@ export function ActivityFeed({ projectKey, limit = 30, compact = false }) {
           </article>
         );
       })}
-      <div style={{ marginTop: 8 }}><Button appearance="subtle" onClick={reload}>Refresh</Button></div>
+      <div style={{ marginTop: 8 }}><Button appearance="subtle" onClick={reload} isLoading={loading}>Refresh</Button></div>
     </div>
   );
 }

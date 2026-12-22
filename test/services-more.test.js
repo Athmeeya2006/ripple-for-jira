@@ -469,9 +469,6 @@ describe('saveDecision', () => {
   });
 });
 
-test('services re-export jqlString for query builders', () => {
-  assert.equal(svc.jqlString('a"b'), '"a\\"b"');
-});
 
 describe('releases list: least change to be on time', () => {
   test('a late release says which change would put it back on time', async () => {

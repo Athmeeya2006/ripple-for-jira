@@ -222,6 +222,13 @@ export class JiraClient {
     return this.post(`/rest/api/3/issue/${encodeURIComponent(assertIssueKey(key))}/transitions`, { transition: { id: assertId(id) } });
   }
 
+  /** Does the current user (or app) hold a project permission, e.g. EDIT_ISSUES? */
+  async hasProjectPermission(projectKey, permission) {
+    const params = new URLSearchParams({ projectKey: assertProjectKey(projectKey), permissions: permission });
+    const data = await this.get(`/rest/api/3/mypermissions?${params}`);
+    return Boolean(data?.permissions?.[permission]?.havePermission);
+  }
+
   async isAdmin() {
     const data = await this.get('/rest/api/3/mypermissions?permissions=ADMINISTER');
     return Boolean(data?.permissions?.ADMINISTER?.havePermission);

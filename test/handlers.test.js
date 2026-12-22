@@ -61,7 +61,7 @@ test('rovo actions: answers use the page context when no key is given', async ()
   assert.equal(noProject.found, false);
   const broken = await safeAction(actionDefs.dependencyChain, () => d)({ issueKey: 'not a key' });
   assert.equal(broken.found, false);
-  assert.match(broken.summary, /couldn't answer/);
+  assert.match(broken.summary, /Which issue\?/);
 });
 
 test('trigger: an issue update event posts slip comments as the app', async () => {

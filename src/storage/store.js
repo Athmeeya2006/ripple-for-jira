@@ -1,6 +1,7 @@
 // Storage. Ripple keeps only its own small records: settings, go/no-go
-// decisions, and which slip notices it has already sent. Issue data is
-// always read live from Jira and never copied into storage.
+// decisions (with a snapshot of the check), a 90-day slip log of what it sent
+// (issue keys, the slipping issue's title, dates), and markers that stop
+// repeat alerts. Forecasts are always computed from Jira, read live.
 //
 // `store` is { get, set, delete, list(prefix, limit) }. In Forge it wraps
 // @forge/kvs (see forge.js); in tests it is MemoryStore.

@@ -57,7 +57,7 @@ export default function GadgetView({ context }) {
     <div className="r-panel r-stack">
       <div className="r-metrics r-metrics-compact">
         <Metric label="Late" value={g.counts.late} tone={g.counts.late ? 'late' : undefined} help="Will miss a date" />
-        <Metric label="Tight" value={g.counts.tight} help="1 day of buffer or less" />
+        <Metric label="Tight" value={g.counts.tight} help="Little buffer left" />
         <Metric label="Waiting on you" value={g.waitingOnUs} help="Issues other teams need" />
       </div>
       {r && (

@@ -504,7 +504,9 @@ describe('handleIssueUpdated: sprint moves', () => {
     withSprints(fake, { 'PLAT-2': 6 });
     const r = await svc.handleIssueUpdated({ client, store, settings, today: TODAY, event: sprintEvent('PLAT-2', { id: 5, name: 'Sprint 5' }, { id: 6, name: 'Sprint 6' }) });
     assert.ok(r.notified.some((n) => n.key === 'PAY-2'));
-    assert.match(commentText(fake, 'PAY-2'), /moved to sprint "Sprint 6"/);
+    // PAY-2 is another project's issue: it hears the move, not the sprint's name.
+    assert.match(commentText(fake, 'PAY-2'), /moved to another sprint/);
+    assert.doesNotMatch(commentText(fake, 'PAY-2'), /Sprint 6/);
   });
 
   test('a move out of a closed sprint is not a slip', async () => {
@@ -556,6 +558,23 @@ describe('handleLinkCreated', () => {
     const again = await svc.handleLinkCreated({ client, store, settings, today: TODAY, event });
     assert.equal(again.skipped, 'already warned');
     assert.deepEqual(commentKeys(fake), ['APP-1']);
+  });
+
+  test('a comment Jira refuses is recorded in the slip log, and can be tried again', async () => {
+    const { fake, client, store, settings } = await setup();
+    acceptIdsInBulkFetch(fake);
+    lateBlockerFixture(fake);
+    const orig = fake.request.bind(fake);
+    fake.request = async (m, p, b) => (m === 'POST' && p.endsWith('/APP-1/comment') ? { ok: false, status: 403, json: async () => ({ errorMessages: ['no'] }), text: async () => '' } : orig(m, p, b));
+    const event = linkEvent(fake, 'PAY-4', 'APP-1');
+    const r = await svc.handleLinkCreated({ client, store, settings, today: TODAY, event });
+    assert.deepEqual(r.notified, []);
+    assert.equal(r.failed[0].key, 'APP-1');
+    const [entry] = await listActivity(store, 1);
+    assert.equal(entry.failed[0].reason, 'Ripple may not comment on this issue.');
+    fake.request = orig;
+    const again = await svc.handleLinkCreated({ client, store, settings, today: TODAY, event });
+    assert.deepEqual(again.notified, ['APP-1']);
   });
 
   test('alerts off or new-blocker alerts off: skipped', async () => {

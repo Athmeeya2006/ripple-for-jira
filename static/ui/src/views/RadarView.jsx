@@ -9,7 +9,7 @@ function Slack({ item }) {
   if (item.slack === null || item.slack === undefined || item.state === 'done') return <span className="r-subtlest">—</span>;
   if (item.needBySource?.kind === 'due' && item.slack >= 0) return <span className="r-subtlest">Due date</span>;
   const n = Math.abs(item.slack);
-  const text = item.slack < 0 ? `${n} day${n === 1 ? '' : 's'} late` : item.slack === 0 ? 'None' : `${n} day${n === 1 ? '' : 's'}`;
+  const text = item.slack < 0 ? `${n} working day${n === 1 ? '' : 's'} late` : item.slack === 0 ? 'None' : `${n} working day${n === 1 ? '' : 's'}`;
   return <span className={item.slack < 0 ? 'r-danger r-strong' : item.slack <= 1 ? 'r-warning' : ''} title="Working days between the forecast and the date it's needed">{text}</span>;
 }
 
@@ -45,7 +45,7 @@ export default function RadarView({ projectKey }) {
     <div className="r-stack-loose">
       <div className="r-metrics" role="list" aria-label="Summary">
         <div role="listitem"><Metric label="Late" value={counts.late} tone="late" help="Will miss a date that matters" /></div>
-        <div role="listitem"><Metric label="Tight" value={counts.tight} tone="tight" help="1 working day of buffer or less" /></div>
+        <div role="listitem"><Metric label="Tight" value={counts.tight} tone="tight" help="Little buffer left" /></div>
         <div role="listitem"><Metric label="On track" value={counts.onTrack} tone="ok" help="Room to spare" /></div>
         <div role="listitem"><Metric label="Others waiting on you" value={waitingOnUs.length} help={waitingOnUs.length ? `Issues other teams depend on` : 'No other team waits on this project'} /></div>
       </div>
@@ -82,7 +82,7 @@ export default function RadarView({ projectKey }) {
             <tbody>
               {atRisk.map((r) => (
                 <tr key={r.key}>
-                  <td style={{ maxWidth: 320 }}><IssueRef issue={r} siteUrl={siteUrl} /></td>
+                  <td><div className="r-cell-issue"><IssueRef issue={r} siteUrl={siteUrl} /></div></td>
                   <td><StateLozenge state={r.state} /></td>
                   <td className="num"><Forecast item={r} today={today} /></td>
                   <td className="num"><DateText day={r.needBy} today={today} label="Needed by" /></td>
@@ -123,7 +123,7 @@ export default function RadarView({ projectKey }) {
             <tbody>
               {waitingOnUs.map((w) => (
                 <tr key={w.key}>
-                  <td style={{ maxWidth: 320 }}><IssueRef issue={w} siteUrl={siteUrl} /></td>
+                  <td><div className="r-cell-issue"><IssueRef issue={w} siteUrl={siteUrl} /></div></td>
                   <td><StateLozenge state={w.state} /></td>
                   <td className="num"><Forecast item={w} today={today} /></td>
                   <td><Assignee person={w.assignee} /></td>

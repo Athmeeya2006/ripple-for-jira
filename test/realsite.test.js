@@ -117,14 +117,14 @@ describe('sprint moves, where Jira leaves the names out', () => {
   // As Forge sends it: ids in from/to, and no fromString/toString for the Sprint field.
   const event = (key, from, to) => ({ issue: { key }, changelog: { items: [{ field: 'Sprint', fieldId: 'customfield_10020', from, fromString: null, to, toString: null }] } });
 
-  test('a move to a later sprint names both sprints in the comment', async () => {
+  test('a move to a later sprint is told to other projects without naming the sprint', async () => {
     const { fake, client, store, settings } = await setup();
     withSprints(fake, { 'PLAT-2': 6 });
     const r = await svc.handleIssueUpdated({ client, store, settings, today: TODAY, event: event('PLAT-2', '5', '6') });
     assert.ok(r.notified.length > 0);
     const text = fake.comments.map((c) => adfToText(c.body)).join('\n');
-    assert.match(text, /moved to sprint "Sprint 6"/);
-    assert.doesNotMatch(text, /null/);
+    assert.match(text, /moved to another sprint/);
+    assert.doesNotMatch(text, /Sprint 6|null/);
   });
 
   test('describeChange never prints "null" for sprints', () => {

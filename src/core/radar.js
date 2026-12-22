@@ -43,7 +43,9 @@ export function buildRadar(graph, forecast, scope) {
     // Pushed by somebody else's work.
     const chain = criticalChain(forecast, node.key);
     const external = chain.find((k) => graph.get(k)?.project?.key !== node.project?.key || (graph.get(k)?.team?.name && graph.get(k)?.team?.name !== node.team?.name));
-    if (fc.pushedDays > 0 || (['late', 'tight'].includes(fc.state) && chain.length)) {
+    // An epic held only by its own stories is its breakdown running late, not other work.
+    const ownBreakdown = fc.drivenBy && graph.edgeKind(fc.drivenBy, node.key) === 'rollup' && !external;
+    if (!ownBreakdown && (fc.pushedDays > 0 || (['late', 'tight'].includes(fc.state) && chain.length))) {
       atRisk.push({
         ...brief(node, fc),
         pushedDays: fc.pushedDays,
@@ -78,7 +80,9 @@ export function buildRadar(graph, forecast, scope) {
     const s = forecast.get(node.key)?.state;
     if (s in counts) counts[s] += 1;
   }
-  const loops = graph.order().cycles.filter((c) => c.some((k) => inScope(graph.get(k))));
+  const loops = graph.order().cycles
+    .filter((c) => c.filter((k) => graph.get(k) && !isDone(graph.get(k))).length >= 2)
+    .filter((c) => c.some((k) => inScope(graph.get(k))));
   return { atRisk, waitingOnUs, counts, loops };
 }
 

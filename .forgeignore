@@ -5,3 +5,4 @@ scripts/
 static/ui/src/
 static/ui/node_modules/
 static/ui/preview-build/
+.github/

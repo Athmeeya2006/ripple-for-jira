@@ -113,6 +113,7 @@ modules:
           - ripple-slip-impact
           - ripple-dependency-chain
           - ripple-rescue-plan
+          - ripple-warn-teams
   rovo:mcp:
     - key: ripple-mcp
       name: Ripple
@@ -216,7 +217,7 @@ modules:
       actionVerb: CREATE
       description: Before a Jira issue slips, posts an early-warning comment, as the
         person asking, on each other team's issue that the slip would make late.
-        Never warns twice for the same forecast.
+        At most one early warning per pair of issues per day.
       inputs:
         issueKey:
           title: Issue key
